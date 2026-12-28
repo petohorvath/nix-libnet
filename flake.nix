@@ -7,18 +7,6 @@
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
-    nix-unit = {
-      url = "github:nix-community/nix-unit";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-        treefmt-nix.follows = "";
-        nix-github-actions.follows = "";
-      };
-    };
-    treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
@@ -31,8 +19,12 @@
 
       imports = [ flake-parts.flakeModules.partitions ];
 
-      # Development outputs evaluate separately, so `lib` loads no dev code.
-      partitions.dev.module = ./dev;
+      # Development outputs and their inputs evaluate separately, so consumers
+      # lock neither dev tools nor dev code.
+      partitions.dev = {
+        extraInputsFlake = ./dev/_inputs;
+        module = ./dev;
+      };
       partitionedAttrs = {
         checks = "dev";
         devShells = "dev";
