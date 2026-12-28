@@ -46,7 +46,7 @@ With flakes, add the repository as an input and take the library from its `lib` 
 
 The `follows` line builds the flake's NixOS option types against your nixpkgs and keeps a second nixpkgs out of your lock file.
 
-To pin a release, append its tag to the URL: `github:petohorvath/nix-libnet/v0.4.0`. The flake's `nix-unit` and `treefmt-nix` inputs serve only its tests and formatting, so a consumer can leave them out of its lock file with `inputs.nix-libnet.inputs.nix-unit.follows = "";` and `inputs.nix-libnet.inputs.treefmt-nix.follows = "";`.
+To pin a release, append its tag to the URL: `github:petohorvath/nix-libnet/v0.4.0`. Development inputs (`nix-unit` and `treefmt-nix`) live in the `dev` partition's separate inputs flake, so consumers do not lock or fetch them.
 
 Without flakes, import the repository root:
 

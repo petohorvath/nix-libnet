@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Isolate `nix-unit` and `treefmt-nix` in `dev/_inputs/flake.nix` through `partitions.dev.extraInputsFlake` so consumers no longer lock or fetch development inputs. Consumers that previously set `inputs.nix-libnet.inputs.nix-unit.follows = "";` or `treefmt-nix.follows = "";` can remove those lines.
+
 ## [0.4.0] - 2026-11-15
 
 ### Added
