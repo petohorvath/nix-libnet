@@ -114,12 +114,13 @@ let
     endpoint:
     let
       checked = ipEndpointArgument "toString" endpoint;
+      addressText = ip.toString checked.address;
       portString = port.toString checked.port;
     in
-    if types.isIpv4 checked.address then
-      "${ipv4.toString checked.address}:${portString}"
+    if types.isIpv6 checked.address then
+      "[${addressText}]:${portString}"
     else
-      "[${ipv6.toString checked.address}]:${portString}";
+      "${addressText}:${portString}";
 
   /*
     Combine an already-parsed address and port into an endpoint.
@@ -183,82 +184,11 @@ let
 
     Returns `4` or `6`.
   */
-  version = endpoint: if types.isIpv4 (ipEndpointArgument "version" endpoint).address then 4 else 6;
+  version = endpoint: ip.version (ipEndpointArgument "version" endpoint).address;
 
   # ===== Forwarded predicates (apply to address) =====
 
-  # Apply the family's function to the address; `function` names the
-  # public function for the argument-kind error.
-  forwardToAddress =
-    function: ipv4Function: ipv6Function: endpoint:
-    let
-      inherit (ipEndpointArgument function endpoint) address;
-    in
-    if types.isIpv4 address then ipv4Function address else ipv6Function address;
-
-  /*
-    Test whether the endpoint's address is a loopback address.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isLoopback = forwardToAddress "isLoopback" ipv4.isLoopback ipv6.isLoopback;
-
-  /*
-    Test whether the endpoint's address is the unspecified address.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isUnspecified = forwardToAddress "isUnspecified" ipv4.isUnspecified ipv6.isUnspecified;
-
-  /*
-    Test whether the endpoint's address is link-local.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isLinkLocal = forwardToAddress "isLinkLocal" ipv4.isLinkLocal ipv6.isLinkLocal;
-
-  /*
-    Test whether the endpoint's address is multicast.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isMulticast = forwardToAddress "isMulticast" ipv4.isMulticast ipv6.isMulticast;
-
-  /*
-    Test whether the endpoint's address is reserved for documentation.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isDocumentation = forwardToAddress "isDocumentation" ipv4.isDocumentation ipv6.isDocumentation;
-
-  /*
-    Test whether the endpoint's address is globally reachable.
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isGlobal = forwardToAddress "isGlobal" ipv4.isGlobal ipv6.isGlobal;
-
-  /*
-    Test whether the endpoint's address is a bogon (not expected on the
-    public internet).
-
-    `endpoint`: ipEndpoint value.
-
-    Returns a Boolean.
-  */
-  isBogon = forwardToAddress "isBogon" ipv4.isBogon ipv6.isBogon;
+  forwarded = ip.forwardAddressPredicates { typeName = "ipEndpoint"; };
 
   /*
     Render the endpoint's address as a reverse-DNS name; the port is
@@ -268,7 +198,7 @@ let
 
     Returns an `in-addr.arpa` or `ip6.arpa` name string.
   */
-  toArpa = forwardToAddress "toArpa" ipv4.toArpa ipv6.toArpa;
+  toArpa = endpoint: ip.toArpa (ipEndpointArgument "toArpa" endpoint).address;
 
   # ===== Comparison =====
 
@@ -295,25 +225,15 @@ let
   */
   eq =
     a: b:
-    types.bothHaveTag types.tags.ipEndpoint a b
-    && a.address._type == b.address._type
-    && (if types.isIpv4 a.address then ipv4.eq a.address b.address else ipv6.eq a.address b.address)
-    && port.eq a.port b.port;
+    types.bothHaveTag types.tags.ipEndpoint a b && ip.eq a.address b.address && port.eq a.port b.port;
 in
 {
   inherit
     address
     eq
     is
-    isBogon
-    isDocumentation
-    isGlobal
     isIpv4
     isIpv6
-    isLinkLocal
-    isLoopback
-    isMulticast
-    isUnspecified
     make
     toArpa
     toString
@@ -348,3 +268,4 @@ in
   # from `libnet` (ADR 0024).
   inherit tryParseDetail;
 }
+// forwarded

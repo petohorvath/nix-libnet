@@ -21,8 +21,6 @@ let
   parsing = import ./internal/parse.nix;
   types = import ./internal/types.nix;
   ip = import ./ip.nix;
-  ipv4 = import ./ipv4.nix;
-  ipv6 = import ./ipv6.nix;
   cidr = import ./cidr.nix;
 
   mk =
@@ -32,28 +30,16 @@ let
       to = last;
     };
 
-  isV4 = address: address._type == "ipv4";
-  isV6 = address: address._type == "ipv6";
-
-  # Family-specific dispatchers
-  addFor = address: if isV4 address then ipv4.add else ipv6.add;
-  compareFor = address: if isV4 address then ipv4.compare else ipv6.compare;
-  leFor =
-    address: a: b:
-    (compareFor address) a b <= 0;
+  topIpv4 = ip.fromBytes [
+    255
+    255
+    255
+    255
+  ];
+  topIpv6 = ip.fromBytes (builtins.genList (_: 255) 16);
 
   # Whether `addressValue` is the highest address of its family.
-  isTopAddress =
-    addressValue:
-    if isV4 addressValue then
-      ipv4.toInt addressValue == bits.mask32
-    else
-      ipv6.toWords addressValue == [
-        bits.mask32
-        bits.mask32
-        bits.mask32
-        bits.mask32
-      ];
+  isTopAddress = addressValue: ip.eq addressValue topIpv4 || ip.eq addressValue topIpv6;
 
   # ===== Argument kinds =====
 
@@ -104,7 +90,7 @@ let
         types.tryErr "invalid 'to': ${toResult.error}"
       else if fromResult.value._type != toResult.value._type then
         types.tryErr "mixed families in \"${input}\""
-      else if !(leFor fromResult.value fromResult.value toResult.value) then
+      else if !(ip.le fromResult.value toResult.value) then
         types.tryErr "'from' > 'to' in \"${input}\""
       else
         types.tryOk (mk fromResult.value toResult.value);
@@ -122,9 +108,8 @@ let
     range:
     let
       checked = ipRangeArgument "toString" range;
-      formatAddress = if isV4 checked.from then ipv4.toString else ipv6.toString;
     in
-    "${formatAddress checked.from}-${formatAddress checked.to}";
+    "${ip.toString checked.from}-${ip.toString checked.to}";
 
   /*
     Build a range from two address values.
@@ -140,12 +125,11 @@ let
     let
       lowest = addressArgument "make" first;
       highest = addressArgument "make" last;
-      formatAddress = if isV4 lowest then ipv4.toString else ipv6.toString;
     in
     if lowest._type != highest._type then
       errors.fail "ipRange.make" "mixed families"
-    else if !(leFor lowest lowest highest) then
-      errors.fail "ipRange.make" "from > to: ${formatAddress lowest}-${formatAddress highest}"
+    else if !(ip.le lowest highest) then
+      errors.fail "ipRange.make" "from > to: ${ip.toString lowest}-${ip.toString highest}"
     else
       mk lowest highest;
 
@@ -182,7 +166,7 @@ let
 
     Returns true for an IPv4 range.
   */
-  isIpv4 = range: isV4 (ipRangeArgument "isIpv4" range).from;
+  isIpv4 = range: types.isIpv4 (ipRangeArgument "isIpv4" range).from;
 
   /*
     Check whether a range holds IPv6 addresses.
@@ -191,7 +175,7 @@ let
 
     Returns true for an IPv6 range.
   */
-  isIpv6 = range: isV6 (ipRangeArgument "isIpv6" range).from;
+  isIpv6 = range: types.isIpv6 (ipRangeArgument "isIpv6" range).from;
 
   /*
     Check whether a range holds a single address.
@@ -234,14 +218,14 @@ let
 
     Returns 4 or 6.
   */
-  version = range: if isV4 (ipRangeArgument "version" range).from then 4 else 6;
+  version = range: ip.version (ipRangeArgument "version" range).from;
 
   # The address count of `range`, or null when it reaches 2^63, which a
   # Nix int cannot hold.
   sizeOrNull =
     function: range:
-    if isV4 range.from then
-      ipv4.diff range.from range.to + 1
+    if types.isIpv4 range.from then
+      ip.diff range.from range.to + 1
     else
       address.ipv6.spanOrNull "ipRange.${function}" range.from range.to;
 
@@ -283,21 +267,12 @@ let
     let
       checkedRange = ipRangeArgument "contains" range;
       checkedAddress = addressArgument "contains" address;
-      lessOrEqual = leFor checkedRange.from;
     in
     checkedRange.from._type == checkedAddress._type
-    && (lessOrEqual checkedRange.from checkedAddress)
-    && (lessOrEqual checkedAddress checkedRange.to);
+    && ip.le checkedRange.from checkedAddress
+    && ip.le checkedAddress checkedRange.to;
 
-  overlapping =
-    a: b:
-    if a.from._type != b.from._type then
-      false
-    else
-      let
-        lessOrEqual = leFor a.from;
-      in
-      (lessOrEqual a.from b.to) && (lessOrEqual b.from a.to);
+  overlapping = a: b: a.from._type == b.from._type && ip.le a.from b.to && ip.le b.from a.to;
 
   /*
     Check whether two ranges share at least one address. Symmetric.
@@ -308,15 +283,7 @@ let
   */
   overlaps = binary "overlaps" overlapping;
 
-  subrange =
-    a: b:
-    if a.from._type != b.from._type then
-      false
-    else
-      let
-        lessOrEqual = leFor a.from;
-      in
-      (lessOrEqual b.from a.from) && (lessOrEqual a.to b.to);
+  subrange = a: b: a.from._type == b.from._type && ip.le b.from a.from && ip.le a.to b.to;
 
   /*
     Check whether one range lies within another.
@@ -341,7 +308,7 @@ let
 
   # Whether same-family `left` ends immediately before `right` starts. A
   # range ending at the family's top address has no upward neighbour.
-  endsBefore = left: right: !(isTopAddress left.to) && ip.eq ((addFor left.to) 1 left.to) right.from;
+  endsBefore = left: right: !(isTopAddress left.to) && ip.eq (ip.next left.to) right.from;
 
   adjacent = a: b: a.from._type == b.from._type && (endsBefore a b || endsBefore b a);
 
@@ -369,13 +336,7 @@ let
     if a.from._type != b.from._type then
       null
     else if overlapping a b || adjacent a b then
-      let
-        lessOrEqual = leFor a.from;
-        greaterOrEqual = x: y: lessOrEqual y x;
-        mergedFrom = if lessOrEqual a.from b.from then a.from else b.from;
-        mergedTo = if greaterOrEqual a.to b.to then a.to else b.to;
-      in
-      mk mergedFrom mergedTo
+      mk (ip.min a.from b.from) (ip.max a.to b.to)
     else
       null
   );
@@ -383,12 +344,7 @@ let
   # ===== Enumeration =====
 
   # The `count` addresses of `range` from `from` up.
-  listAddresses =
-    range: count:
-    let
-      offsetAddress = addFor range.from;
-    in
-    builtins.genList (i: offsetAddress i range.from) count;
+  listAddresses = range: count: builtins.genList (i: ip.add i range.from) count;
 
   /*
     List every address in a range with no size guard; the caller bounds
@@ -453,9 +409,9 @@ let
     else if offset < 0 then
       # Counting back from `to` avoids the size, and `offset + 1` cannot
       # overflow, even for -2^63.
-      (addFor checked.from) (offset + 1) checked.to
+      ip.add (offset + 1) checked.to
     else
-      (addFor checked.from) offset checked.from;
+      ip.add offset checked.from;
 
   # ===== CIDR interop =====
 
@@ -486,9 +442,7 @@ let
     toCidrsArgument:
     let
       range = ipRangeArgument "toCidrs" toCidrsArgument;
-      maxPrefix = if isV4 range.from then 32 else 128;
-      nextAddress = (addFor range.from) 1;
-      lessOrEqual = leFor range.from;
+      maxPrefix = if types.isIpv4 range.from then 32 else 128;
 
       # Smallest prefix whose block starting at `start` is aligned and
       # ends at or before `end`.
@@ -505,16 +459,13 @@ let
                 networkAddress = cidr.networkAddress block;
                 topAddress = cidr.topAddress block;
               in
-              if (ip.eq networkAddress start) && (lessOrEqual topAddress end) then
-                prefix
-              else
-                tryPrefix (prefix + 1);
+              if ip.eq networkAddress start && ip.le topAddress end then prefix else tryPrefix (prefix + 1);
         in
         tryPrefix 0;
 
       collectBlocks =
         blocks: current:
-        if !(lessOrEqual current range.to) then
+        if !(ip.le current range.to) then
           blocks
         else
           let
@@ -523,7 +474,7 @@ let
             topOfBlock = cidr.topAddress block;
             nextBlocks = blocks ++ [ block ];
           in
-          if isTopAddress topOfBlock then nextBlocks else collectBlocks nextBlocks (nextAddress topOfBlock);
+          if isTopAddress topOfBlock then nextBlocks else collectBlocks nextBlocks (ip.next topOfBlock);
     in
     collectBlocks [ ] range.from;
 
@@ -547,16 +498,7 @@ let
     Returns true when both have the same type tag, family, `from`, and
     `to`.
   */
-  eq =
-    a: b:
-    types.bothHaveTag types.tags.ipRange a b
-    && a.from._type == b.from._type
-    && (
-      if isV4 a.from then
-        ipv4.eq a.from b.from && ipv4.eq a.to b.to
-      else
-        ipv6.eq a.from b.from && ipv6.eq a.to b.to
-    );
+  eq = a: b: types.bothHaveTag types.tags.ipRange a b && ip.eq a.from b.from && ip.eq a.to b.to;
 in
 {
   inherit

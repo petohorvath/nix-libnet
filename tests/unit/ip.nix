@@ -578,4 +578,40 @@ in
       "::1"
     ];
   };
+
+  # ===== Internal helper stripping (ADR 0024) =====
+  testForwardAddressPredicatesIsNotPublic = {
+    expr = builtins.filter (
+      namespace: builtins.isAttrs libnet.${namespace} && libnet.${namespace} ? forwardAddressPredicates
+    ) (builtins.attrNames libnet);
+    expected = [ ];
+  };
+  testForwardedPredicateSetMatchesWrappers = {
+    expr =
+      let
+        forwarded = [
+          "isBogon"
+          "isDocumentation"
+          "isGlobal"
+          "isLinkLocal"
+          "isLoopback"
+          "isMulticast"
+          "isUnspecified"
+          "toArpa"
+        ];
+        hasAll = namespace: builtins.all (name: libnet.${namespace} ? ${name}) forwarded;
+      in
+      map hasAll [
+        "ip"
+        "interfaceAddress"
+        "ipEndpoint"
+        "ipBindpoint"
+      ];
+    expected = [
+      true
+      true
+      true
+      true
+    ];
+  };
 }

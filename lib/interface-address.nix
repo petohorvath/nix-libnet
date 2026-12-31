@@ -24,8 +24,6 @@ let
   parsing = import ./internal/parse.nix;
   types = import ./internal/types.nix;
   ip = import ./ip.nix;
-  ipv4 = import ./ipv4.nix;
-  ipv6 = import ./ipv6.nix;
   cidr = import ./cidr.nix;
 
   mk =
@@ -35,10 +33,7 @@ let
       prefix = prefixLength;
     };
 
-  isV4 = addressValue: addressValue._type == "ipv4";
-  isV6 = addressValue: addressValue._type == "ipv6";
-
-  maxPrefix = addressValue: if isV4 addressValue then 32 else 128;
+  maxPrefix = addressValue: if types.isIpv4 addressValue then 32 else 128;
 
   # ===== Argument kinds =====
 
@@ -93,10 +88,8 @@ let
     interfaceAddress:
     let
       checked = interfaceAddressArgument "toString" interfaceAddress;
-      addressText =
-        if isV4 checked.address then ipv4.toString checked.address else ipv6.toString checked.address;
     in
-    "${addressText}/${builtins.toString checked.prefix}";
+    "${ip.toString checked.address}/${builtins.toString checked.prefix}";
 
   # ===== Construction =====
 
@@ -180,7 +173,8 @@ let
 
     Returns true for IPv4.
   */
-  isIpv4 = interfaceAddress: isV4 (interfaceAddressArgument "isIpv4" interfaceAddress).address;
+  isIpv4 =
+    interfaceAddress: types.isIpv4 (interfaceAddressArgument "isIpv4" interfaceAddress).address;
 
   /*
     Check whether an interface address holds an IPv6 address.
@@ -189,91 +183,12 @@ let
 
     Returns true for IPv6.
   */
-  isIpv6 = interfaceAddress: isV6 (interfaceAddressArgument "isIpv6" interfaceAddress).address;
+  isIpv6 =
+    interfaceAddress: types.isIpv6 (interfaceAddressArgument "isIpv6" interfaceAddress).address;
 
   # ===== Forwarded predicates (apply to the address) =====
 
-  # Apply the family's function to the address of the interface address
-  # that the public `function` was given.
-  forwardToAddress =
-    function: ipv4Function: ipv6Function: interfaceAddress:
-    let
-      inherit (interfaceAddressArgument function interfaceAddress) address;
-    in
-    if isV4 address then ipv4Function address else ipv6Function address;
-
-  /*
-    Check whether the address is a loopback address.
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isLoopback` or `ipv6.isLoopback` of the address.
-  */
-  isLoopback =
-    interfaceAddress: forwardToAddress "isLoopback" ipv4.isLoopback ipv6.isLoopback interfaceAddress;
-
-  /*
-    Check whether the address is the unspecified address.
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isUnspecified` or `ipv6.isUnspecified` of the address.
-  */
-  isUnspecified =
-    interfaceAddress:
-    forwardToAddress "isUnspecified" ipv4.isUnspecified ipv6.isUnspecified interfaceAddress;
-
-  /*
-    Check whether the address is link-local.
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isLinkLocal` or `ipv6.isLinkLocal` of the address.
-  */
-  isLinkLocal =
-    interfaceAddress: forwardToAddress "isLinkLocal" ipv4.isLinkLocal ipv6.isLinkLocal interfaceAddress;
-
-  /*
-    Check whether the address is multicast.
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isMulticast` or `ipv6.isMulticast` of the address.
-  */
-  isMulticast =
-    interfaceAddress: forwardToAddress "isMulticast" ipv4.isMulticast ipv6.isMulticast interfaceAddress;
-
-  /*
-    Check whether the address is reserved for documentation.
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isDocumentation` or `ipv6.isDocumentation` of the
-    address.
-  */
-  isDocumentation =
-    interfaceAddress:
-    forwardToAddress "isDocumentation" ipv4.isDocumentation ipv6.isDocumentation interfaceAddress;
-
-  /*
-    Check whether the address is globally reachable, using the family's
-    rules (IPv6 also excludes transition forms).
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isGlobal` or `ipv6.isGlobal` of the address.
-  */
-  isGlobal =
-    interfaceAddress: forwardToAddress "isGlobal" ipv4.isGlobal ipv6.isGlobal interfaceAddress;
-
-  /*
-    Check whether the address is a bogon (not globally reachable).
-
-    `interfaceAddress`: interfaceAddress value.
-
-    Returns `ipv4.isBogon` or `ipv6.isBogon` of the address.
-  */
-  isBogon = interfaceAddress: forwardToAddress "isBogon" ipv4.isBogon ipv6.isBogon interfaceAddress;
+  forwarded = ip.forwardAddressPredicates { typeName = "interfaceAddress"; };
 
   /*
     Format the address as a reverse-DNS name.
@@ -283,7 +198,7 @@ let
     Returns the address's in-addr.arpa or ip6.arpa name; the prefix is
     ignored.
   */
-  toArpa = forwardToAddress "toArpa" ipv4.toArpa ipv6.toArpa;
+  toArpa = interfaceAddress: ip.toArpa (interfaceAddressArgument "toArpa" interfaceAddress).address;
 
   # ===== Accessors =====
 
@@ -313,8 +228,7 @@ let
     Returns 4 or 6.
   */
   version =
-    interfaceAddress:
-    if isV4 (interfaceAddressArgument "version" interfaceAddress).address then 4 else 6;
+    interfaceAddress: ip.version (interfaceAddressArgument "version" interfaceAddress).address;
 
   # Derive the CIDR the checked address sits on.
   cidrOf =
@@ -357,7 +271,7 @@ let
     let
       checked = interfaceAddressArgument "broadcast" interfaceAddress;
     in
-    if !(isV4 checked.address) then
+    if !(types.isIpv4 checked.address) then
       errors.fail "interfaceAddress.broadcast" "IPv6 has no broadcast"
     else if checked.prefix == 31 then
       errors.fail "interfaceAddress.broadcast" "/31 has no broadcast (RFC 3021)"
@@ -378,9 +292,8 @@ let
   eq =
     a: b:
     types.bothHaveTag types.tags.interfaceAddress a b
-    && a.address._type == b.address._type
     && a.prefix == b.prefix
-    && (if isV4 a.address then ipv4.eq a.address b.address else ipv6.eq a.address b.address);
+    && ip.eq a.address b.address;
 
   order =
     a: b:
@@ -400,15 +313,8 @@ in
     fromCidrAndAddress
     hostmask
     is
-    isBogon
-    isDocumentation
-    isGlobal
     isIpv4
     isIpv6
-    isLinkLocal
-    isLoopback
-    isMulticast
-    isUnspecified
     make
     netmask
     prefix
@@ -441,3 +347,4 @@ in
   */
   cidr = interfaceAddress: cidrOf (interfaceAddressArgument "cidr" interfaceAddress);
 }
+// forwarded
