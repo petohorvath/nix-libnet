@@ -31,6 +31,15 @@ let
       types.tryErr "bad address \"${input}\"";
   addressPrefix = parsing.addressPrefix addressStub;
 
+  addressPort = parsing.addressPort {
+    tryParseIpv4 =
+      input:
+      if input == "v4" then types.tryOk { _type = "ipv4"; } else types.tryErr "bad ipv4 \"${input}\"";
+    tryParseIpv6 =
+      input:
+      if input == "v6" then types.tryOk { _type = "ipv6"; } else types.tryErr "bad ipv6 \"${input}\"";
+  };
+
   # A registry of `tcp` and `tls`, which `ssl` spells too; schemes are
   # matched case-sensitively here.
   splitKnownScheme = parsing.splitKnownScheme {
@@ -813,6 +822,196 @@ in
       "my_host-123%2f"
       "tcp"
       "café"
+    ];
+  };
+
+  # ===== splitHostPort =====
+  testSplitHostPortUnbracketed = {
+    expr = map parsing.splitHostPort [
+      "example.com"
+      "1.2.3.4:80"
+      ":80"
+      "example.com:"
+      ""
+    ];
+    expected = [
+      {
+        bracketed = false;
+        host = "example.com";
+        port = null;
+      }
+      {
+        bracketed = false;
+        host = "1.2.3.4";
+        port = "80";
+      }
+      {
+        bracketed = false;
+        host = "";
+        port = "80";
+      }
+      {
+        bracketed = false;
+        host = "example.com";
+        port = "";
+      }
+      {
+        bracketed = false;
+        host = "";
+        port = null;
+      }
+    ];
+  };
+  testSplitHostPortBracketed = {
+    expr = map parsing.splitHostPort [
+      "[::1]"
+      "[::1]:80"
+      "[2001:db8::1]:443"
+      "[::1]:"
+      "[]:80"
+      "[::1]:80:90"
+      "[::1]:80]:90"
+    ];
+    expected = [
+      {
+        bracketed = true;
+        host = "::1";
+        port = null;
+      }
+      {
+        bracketed = true;
+        host = "::1";
+        port = "80";
+      }
+      {
+        bracketed = true;
+        host = "2001:db8::1";
+        port = "443";
+      }
+      {
+        bracketed = true;
+        host = "::1";
+        port = "";
+      }
+      {
+        bracketed = true;
+        host = "";
+        port = "80";
+      }
+      {
+        bracketed = true;
+        host = "::1";
+        port = "80:90";
+      }
+      {
+        bracketed = true;
+        host = "::1";
+        port = "80]:90";
+      }
+    ];
+  };
+  testSplitHostPortRejectsMalformed = {
+    expr = map parsing.splitHostPort [
+      "[::1"
+      "[::1]foo"
+      "[a]b]:80"
+      "[::1]]"
+      "::1"
+      "::1:80"
+      "a:b:c"
+    ];
+    expected = [
+      null
+      null
+      null
+      null
+      null
+      null
+      null
+    ];
+  };
+  # Splits with builtins.split rather than recursing per character.
+  testSplitHostPortLongInput =
+    let
+      longHost = builtins.concatStringsSep "" (builtins.genList (_: "a") 100000);
+    in
+    {
+      expr = parsing.splitHostPort "${longHost}:80";
+      expected = {
+        bracketed = false;
+        host = longHost;
+        port = "80";
+      };
+    };
+
+  # ===== addressPort =====
+  testAddressPortParses = {
+    expr = map addressPort [
+      "v4:80"
+      "[v6]:443"
+      "[v6]:8000-8100"
+      "v4:"
+    ];
+    expected = map types.tryOk [
+      {
+        address._type = "ipv4";
+        port = "80";
+      }
+      {
+        address._type = "ipv6";
+        port = "443";
+      }
+      {
+        address._type = "ipv6";
+        port = "8000-8100";
+      }
+      {
+        address._type = "ipv4";
+        port = "";
+      }
+    ];
+  };
+  testAddressPortMalformedBracketed = {
+    expr = map addressPort [
+      "[v6]"
+      "[v6"
+      "[v6]foo"
+      "[a]b]:80"
+    ];
+    expected = [
+      (types.tryErr "malformed bracketed form \"[v6]\"")
+      (types.tryErr "malformed bracketed form \"[v6\"")
+      (types.tryErr "malformed bracketed form \"[v6]foo\"")
+      (types.tryErr "malformed bracketed form \"[a]b]:80\"")
+    ];
+  };
+  testAddressPortMissingPort = {
+    expr = addressPort "v4";
+    expected = types.tryErr "missing ':port' in \"v4\"";
+  };
+  testAddressPortUnbracketedIpv6 = {
+    expr = map addressPort [
+      "::1:80"
+      "a:b:c"
+    ];
+    expected = [
+      (types.tryErr "unbracketed IPv6 is ambiguous, use [addr]:port: \"::1:80\"")
+      (types.tryErr "unbracketed IPv6 is ambiguous, use [addr]:port: \"a:b:c\"")
+    ];
+  };
+  # Bracketed text uses the IPv6 parser and unbracketed text uses IPv4.
+  testAddressPortInvalidFamily = {
+    expr = map addressPort [
+      "[v4]:80"
+      "[bad]:80"
+      "v6:80"
+      ":80"
+    ];
+    expected = [
+      (types.tryErr "invalid IPv6 in \"[v4]:80\"")
+      (types.tryErr "invalid IPv6 in \"[bad]:80\"")
+      (types.tryErr "invalid IPv4 in \"v6:80\"")
+      (types.tryErr "invalid IPv4 in \":80\"")
     ];
   };
 }

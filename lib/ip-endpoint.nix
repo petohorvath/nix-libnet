@@ -34,60 +34,10 @@ let
 
   # ===== Parsing =====
 
-  # Bracketed form: [<ipv6>]:<port>
-  tryParseBracketed =
-    input:
-    let
-      parts = parsing.splitOn "]:" input;
-    in
-    if builtins.length parts != 2 then
-      types.tryErr "malformed bracketed form \"${input}\""
-    else
-      let
-        left = builtins.elemAt parts 0;
-        portString = builtins.elemAt parts 1;
-        hasOpenBracket = builtins.stringLength left >= 1 && builtins.substring 0 1 left == "[";
-        addressString =
-          if hasOpenBracket then builtins.substring 1 (builtins.stringLength left - 1) left else null;
-      in
-      if addressString == null then
-        types.tryErr "missing '[' in \"${input}\""
-      else
-        let
-          addressResult = ipv6.tryParse addressString;
-          portResult = port.tryParse portString;
-        in
-        if !addressResult.success then
-          types.tryErr "invalid IPv6 in \"${input}\""
-        else if !portResult.success then
-          types.tryErr "invalid port in \"${input}\""
-        else
-          types.tryOk (mk addressResult.value portResult.value);
-
-  # Unbracketed form: <ipv4>:<port>. Exactly one ':'.
-  tryParseV4Form =
-    input:
-    let
-      colons = parsing.countOccurrences ":" input;
-    in
-    if colons == 0 then
-      types.tryErr "missing ':port' in \"${input}\""
-    else if colons > 1 then
-      types.tryErr "unbracketed IPv6 is ambiguous, use [addr]:port: \"${input}\""
-    else
-      let
-        parts = parsing.splitOn ":" input;
-        addressString = builtins.elemAt parts 0;
-        portString = builtins.elemAt parts 1;
-        addressResult = ipv4.tryParse addressString;
-        portResult = port.tryParse portString;
-      in
-      if !addressResult.success then
-        types.tryErr "invalid IPv4 in \"${input}\""
-      else if !portResult.success then
-        types.tryErr "invalid port in \"${input}\""
-      else
-        types.tryOk (mk addressResult.value portResult.value);
+  parseAddressPort = parsing.addressPort {
+    tryParseIpv4 = ipv4.tryParse;
+    tryParseIpv6 = ipv6.tryParse;
+  };
 
   /*
     Parse an IP endpoint: the detail parser of the parsing suite.
@@ -99,7 +49,20 @@ let
     failure.
   */
   tryParseDetail =
-    input: if parsing.startsWith "[" input then tryParseBracketed input else tryParseV4Form input;
+    input:
+    let
+      split = parseAddressPort input;
+    in
+    if !split.success then
+      split
+    else
+      let
+        portResult = port.tryParse split.value.port;
+      in
+      if !portResult.success then
+        types.tryErr "invalid port in \"${input}\""
+      else
+        types.tryOk (mk split.value.address portResult.value);
 
   parsers = parsing.suite "ipEndpoint" tryParseDetail;
 
