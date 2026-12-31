@@ -56,11 +56,9 @@ let
     else
       "expected ${builtins.concatStringsSep ", " (builtins.genList (builtins.elemAt names) lastIndex)}, or ${builtins.elemAt names lastIndex}";
 
-  /*
-    Build the shared scheme core for a URL form: scheme canonicalization,
-    splitting, constructor validation, predicates/accessors, and suite
-    wiring.
-  */
+  # Build the shared scheme core for a URL form: scheme canonicalization,
+  # splitting, constructor validation, predicates/accessors, and suite
+  # wiring.
   mkCore =
     {
       typeName,
@@ -149,7 +147,7 @@ let
 
         `value`: value of the kind.
 
-        Returns a transport value, or null when the scheme has no L4
+        Returns a transport value, or null when the scheme has no
         transport.
       */
       transportAccessor =
@@ -181,11 +179,9 @@ let
       };
     };
 
-  /*
-    Build a complete 2-field URL-form namespace (`{ _type; scheme;
-    <targetField>; }`), used by `socketUrl`, `bindUrl`, and
-    `secureSocketUrl`.
-  */
+  # Build a complete 2-field URL-form namespace (`{ _type; scheme;
+  # <targetField>; }`), used by `socketUrl`, `bindUrl`, and
+  # `secureSocketUrl`.
   targetForm =
     {
       typeName,
@@ -332,22 +328,25 @@ let
         make
         toString
         ;
+      /*
+        Get the target component of the value.
+
+        `value`: value of the kind.
+
+        Returns the target value (`endpoint` or `bindpoint`).
+      */
       ${targetField} = value: (core.argument targetField value).${targetField};
     }
     // parsers
     // ordering
     // unixExports;
 
-  /*
-    Build the shared core, forwarded authority accessors, and single-parse
-    `toEndpoint` for authority-bearing URL forms (`proxyUrl` and `url`).
-  */
+  # Build the shared core, forwarded authority accessors, and single-parse
+  # `toEndpoint` for authority-bearing URL forms (`proxyUrl` and `url`).
   authorityForm =
     {
       typeName,
       schemes,
-      inputSpellings ? { },
-      schemeHint ? null,
       transport,
       ipEndpoint,
       dnsEndpoint,
@@ -358,8 +357,6 @@ let
     let
       core = mkCore {
         inherit
-          inputSpellings
-          schemeHint
           schemes
           transport
           typeName
@@ -403,7 +400,7 @@ let
       port = value: (core.argument "port" value).authority.port;
 
       /*
-        Convert the value to an L4 endpoint using its host and effective
+        Convert the value to an endpoint using its host and effective
         port, parsing registered names as DNS names once.
 
         `value`: value of the kind.
@@ -433,12 +430,10 @@ let
     {
       inherit (core)
         argument
-        canonicalizeScheme
         comparisonSuite
         eqWith
         parsingSuite
         resolveScheme
-        schemeHint
         splitKnownScheme
         ;
       public = core.public // {

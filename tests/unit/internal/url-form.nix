@@ -238,15 +238,46 @@ let
   authError =
     function: "^libnet\\.synthAuth\\.${function}: expected synthAuth value, got other value$";
 
-  sockUnaryFunctions = {
+  mkWrongKindTests =
+    prefix: module: validValue: errorFor: unaryFns: binaryFns:
+    builtins.listToAttrs (
+      map (name: {
+        name = "${prefix}${name}WrongKind";
+        value = {
+          expr = module.${unaryFns.${name}} wrongKind;
+          expectedError.msg = errorFor unaryFns.${name};
+        };
+      }) (builtins.attrNames unaryFns)
+    )
+    // builtins.listToAttrs (
+      builtins.concatMap (name: [
+        {
+          name = "${prefix}${name}WrongKindFirst";
+          value = {
+            expr = module.${binaryFns.${name}} wrongKind validValue;
+            expectedError.msg = errorFor binaryFns.${name};
+          };
+        }
+        {
+          name = "${prefix}${name}WrongKindSecond";
+          value = {
+            expr = module.${binaryFns.${name}} validValue wrongKind;
+            expectedError.msg = errorFor binaryFns.${name};
+          };
+        }
+      ]) (builtins.attrNames binaryFns)
+    );
+
+  sockWrongKindTests = mkWrongKindTests "testSock" coupled sockVal sockError {
     IsSecure = "isSecure";
     IsUnix = "isUnix";
     Scheme = "scheme";
     Target = "target";
     ToString = "toString";
     Transport = "transport";
-  };
-  sockBinaryFunctions = {
+  } binaryFunctions;
+
+  binaryFunctions = {
     Compare = "compare";
     Ge = "ge";
     Gt = "gt";
@@ -255,73 +286,19 @@ let
     Max = "max";
     Min = "min";
   };
-  sockWrongKindTests =
-    builtins.listToAttrs (
-      map (name: {
-        name = "testSock${name}WrongKind";
-        value = {
-          expr = coupled.${sockUnaryFunctions.${name}} wrongKind;
-          expectedError.msg = sockError sockUnaryFunctions.${name};
-        };
-      }) (builtins.attrNames sockUnaryFunctions)
-    )
-    // builtins.listToAttrs (
-      builtins.concatMap (name: [
-        {
-          name = "testSock${name}WrongKindFirst";
-          value = {
-            expr = coupled.${sockBinaryFunctions.${name}} wrongKind sockVal;
-            expectedError.msg = sockError sockBinaryFunctions.${name};
-          };
-        }
-        {
-          name = "testSock${name}WrongKindSecond";
-          value = {
-            expr = coupled.${sockBinaryFunctions.${name}} sockVal wrongKind;
-            expectedError.msg = sockError sockBinaryFunctions.${name};
-          };
-        }
-      ]) (builtins.attrNames sockBinaryFunctions)
-    );
 
-  authUnaryFunctions = {
-    Authority = "authority";
-    Host = "host";
-    IsSecure = "isSecure";
-    Port = "port";
-    Scheme = "scheme";
-    ToEndpoint = "toEndpoint";
-    Transport = "transport";
-    Userinfo = "userinfo";
-  };
   authWrongKindTests =
-    builtins.listToAttrs (
-      map (name: {
-        name = "testAuth${name}WrongKind";
-        value = {
-          expr = authDefault.public.${authUnaryFunctions.${name}} wrongKind;
-          expectedError.msg = authError authUnaryFunctions.${name};
-        };
-      }) (builtins.attrNames authUnaryFunctions)
-    )
-    // builtins.listToAttrs (
-      builtins.concatMap (name: [
-        {
-          name = "testAuth${name}WrongKindFirst";
-          value = {
-            expr = authComparison.${sockBinaryFunctions.${name}} wrongKind (mkAuthVal { });
-            expectedError.msg = authError sockBinaryFunctions.${name};
-          };
-        }
-        {
-          name = "testAuth${name}WrongKindSecond";
-          value = {
-            expr = authComparison.${sockBinaryFunctions.${name}} (mkAuthVal { }) wrongKind;
-            expectedError.msg = authError sockBinaryFunctions.${name};
-          };
-        }
-      ]) (builtins.attrNames sockBinaryFunctions)
-    );
+    mkWrongKindTests "testAuth" authDefault.public (mkAuthVal { }) authError {
+      Authority = "authority";
+      Host = "host";
+      IsSecure = "isSecure";
+      Port = "port";
+      Scheme = "scheme";
+      ToEndpoint = "toEndpoint";
+      Transport = "transport";
+      Userinfo = "userinfo";
+    } { }
+    // mkWrongKindTests "testAuth" authComparison (mkAuthVal { }) authError { } binaryFunctions;
 in
 sockWrongKindTests
 // authWrongKindTests
@@ -418,6 +395,18 @@ sockWrongKindTests
   testCustomSchemeHint = {
     expr = (aliased.tryParse "nope://h:80").error;
     expected = "libnet.synthSec.parse: unknown scheme \"nope\" (expected tls/ssl or quic)";
+  };
+  testEmptySchemesThrows = {
+    expr =
+      (urlForm.targetForm {
+        typeName = "synthEmpty";
+        schemes = { };
+        targetField = "target";
+        target = stubTarget;
+        transport = stubTransport;
+      }).tryParse
+        "a://h:80";
+    expectedError.msg = "^libnet\\.internal\\.urlForm: schemes must not be empty$";
   };
 
   # ===== targetForm with unix coupling =====
@@ -633,21 +622,25 @@ sockWrongKindTests
   testAuthorityFormResolveAndSplitKnownScheme = {
     expr = [
       (authDefault.resolveScheme "synthAuth.make" "HTTPS")
-      (throws (authDefault.resolveScheme "synthAuth.make" 1))
-      (throws (authDefault.resolveScheme "synthAuth.make" "ftp"))
       (authDefault.splitKnownScheme "HTTP://h")
       (authDefault.splitKnownScheme "ftp://h")
     ];
     expected = [
       "https"
-      true
-      true
       (types.tryOk {
         scheme = "http";
         rest = "h";
       })
       (types.tryErr "unknown scheme \"ftp\" (expected http or https)")
     ];
+  };
+  testAuthorityFormResolveSchemeNonString = {
+    expr = authDefault.resolveScheme "synthAuth.make" 1;
+    expectedError.msg = "^libnet\\.synthAuth\\.make: expected string, got int$";
+  };
+  testAuthorityFormResolveSchemeUnknown = {
+    expr = authDefault.resolveScheme "synthAuth.make" "FTP";
+    expectedError.msg = "^libnet\\.synthAuth\\.make: unknown scheme \"FTP\" \\(expected http or https\\)$";
   };
   testAuthorityFormToEndpointIpAndSingleParseDns = {
     expr = [
