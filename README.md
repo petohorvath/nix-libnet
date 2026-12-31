@@ -26,7 +26,7 @@ With flakes, add the repository as an input and take the library from its `lib` 
 ```nix
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     nix-libnet = {
       url = "github:petohorvath/nix-libnet";
       inputs.nixpkgs.follows = "nixpkgs";
