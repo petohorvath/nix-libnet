@@ -6,9 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-31
+
 ### Changed
 
 - Isolate `nix-unit` and `treefmt-nix` in `dev/_inputs/flake.nix` through `partitions.dev.extraInputsFlake` so consumers no longer lock or fetch development inputs. Consumers that previously set `inputs.nix-libnet.inputs.nix-unit.follows = "";` or `treefmt-nix.follows = "";` can remove those lines.
+- Update the flake's `nixpkgs` input from `nixos-26.05` to `nixos-26.11`.
 
 ## [0.4.0] - 2026-11-15
 
@@ -180,7 +183,8 @@ First release. The [API reference](docs/reference/README.md) documents every nam
 - Flake checks, development shell and formatter for `x86_64-linux` and `aarch64-linux`.
 - MIT license.
 
-[Unreleased]: https://github.com/petohorvath/nix-libnet/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/petohorvath/nix-libnet/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/petohorvath/nix-libnet/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/petohorvath/nix-libnet/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/petohorvath/nix-libnet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/petohorvath/nix-libnet/compare/v0.1.0...v0.2.0
