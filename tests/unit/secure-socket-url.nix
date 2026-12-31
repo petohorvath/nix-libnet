@@ -154,6 +154,10 @@ in
     expr = secureSocketUrl.make "tcp" (endpoint.parse "1.2.3.4:443");
     expectedError.msg = "^libnet\\.secureSocketUrl\\.make: unknown scheme \"tcp\" \\(expected tls/ssl, dtls, or quic\\)$";
   };
+  testMakeUnknownSchemeReportedBeforeBadTarget = {
+    expr = secureSocketUrl.make "tcp" "1.2.3.4:443";
+    expectedError.msg = "^libnet\\.secureSocketUrl\\.make: unknown scheme \"tcp\" \\(expected tls/ssl, dtls, or quic\\)$";
+  };
   testMakeUnixThrows = {
     expr = secureSocketUrl.make "tls" (unixSocket.parse "/run/foo.sock");
     expectedError.msg = "^libnet\\.secureSocketUrl\\.make: expected ipEndpoint or dnsEndpoint value, got unixSocket value$";

@@ -179,6 +179,68 @@ let
 
   countOccurrences = delimiter: input: builtins.length (splitOn delimiter input) - 1;
 
+  # ASCII-only lowercase for case-insensitive schemes and names, which
+  # are ASCII by validation. Hand-rolled to keep the core dependency-free
+  # of nixpkgs.lib.
+  toLowerAscii =
+    builtins.replaceStrings
+      [
+        "A"
+        "B"
+        "C"
+        "D"
+        "E"
+        "F"
+        "G"
+        "H"
+        "I"
+        "J"
+        "K"
+        "L"
+        "M"
+        "N"
+        "O"
+        "P"
+        "Q"
+        "R"
+        "S"
+        "T"
+        "U"
+        "V"
+        "W"
+        "X"
+        "Y"
+        "Z"
+      ]
+      [
+        "a"
+        "b"
+        "c"
+        "d"
+        "e"
+        "f"
+        "g"
+        "h"
+        "i"
+        "j"
+        "k"
+        "l"
+        "m"
+        "n"
+        "o"
+        "p"
+        "q"
+        "r"
+        "s"
+        "t"
+        "u"
+        "v"
+        "w"
+        "x"
+        "y"
+        "z"
+      ];
+
   /*
     Uppercase the two hex digits after each `%`, the RFC 3986 §6.2.2.1
     case normalization of percent-encodings, leaving every other byte as
@@ -402,6 +464,7 @@ in
     startsWith
     stripPrefix
     suite
+    toLowerAscii
     uppercasePercentEncodings
     ;
 }

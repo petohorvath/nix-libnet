@@ -30,7 +30,7 @@ let
 
   # Lowercase the text, then uppercase the two hex digits after each `%`.
   # Validation guarantees that every `%` starts a full escape.
-  fold = input: parsing.uppercasePercentEncodings (dnsLabel.toLowerAscii input);
+  fold = input: parsing.uppercasePercentEncodings (parsing.toLowerAscii input);
 
   # The stored text of a regName argument of `function`.
   valueOf = function: regName: (errors.expectKind "regName.${function}" "regName" regName).value;

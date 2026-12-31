@@ -29,15 +29,9 @@
     => "tls://h:443"
 */
 let
-  comparison = import ./internal/comparison.nix;
-  errors = import ./internal/errors.nix;
-  types = import ./internal/types.nix;
-  parsing = import ./internal/parse.nix;
-  dnsLabel = import ./internal/dns-label.nix;
+  urlForm = import ./internal/url-form.nix;
   endpoint = import ./endpoint.nix;
   transport = import ./transport.nix;
-
-  lowerAscii = dnsLabel.toLowerAscii;
 
   # Closed registry of secured schemes, `scheme -> { transport; secure; }`.
   # Every scheme's protocol encrypts the connection with TLS.
@@ -55,225 +49,16 @@ let
       secure = true;
     };
   };
-
-  # Input spellings that canonicalize to a registry scheme. `ssl` is the
-  # obsolete spelling of `tls`; both mean TLS-over-TCP.
+in
+urlForm.targetForm {
+  typeName = "secureSocketUrl";
+  inherit schemes transport;
   inputSpellings = {
     ssl = "tls";
   };
-
-  canonicalizeScheme = scheme: inputSpellings.${scheme} or scheme;
-
   schemeHint = "expected tls/ssl, dtls, or quic";
-
-  splitKnownScheme = parsing.splitKnownScheme {
-    canonicalize = scheme: canonicalizeScheme (lowerAscii scheme);
-    inherit schemes;
-    hint = schemeHint;
-  };
-
-  mk =
-    canonicalScheme: endpointValue:
-    types.mkStrict "secureSocketUrl" {
-      scheme = canonicalScheme;
-      endpoint = endpointValue;
-    };
-
-  isNetworkEndpoint = value: types.isIpEndpoint value || types.isDnsEndpoint value;
-
-  # Check the secureSocketUrl argument of `function`, throwing for any
-  # other kind.
-  secureSocketUrlArgument =
-    function: errors.expectKind "secureSocketUrl.${function}" "secureSocketUrl";
-
-  # ===== Parsing =====
-
-  /*
-    Parse a secure socket URL: the detail parser of the parsing suite.
-
-    `input`: `<scheme>://<host>:<port>` string. The scheme is `tls`,
-    `ssl` (read as `tls`), `dtls`, or `quic`, matched
-    case-insensitively; the port is required.
-
-    Returns a tryResult holding a secureSocketUrl value, or the detail of
-    the failure.
-  */
-  tryParseDetail =
-    input:
-    let
-      schemeResult = splitKnownScheme input;
-      canonicalScheme = schemeResult.value.scheme;
-      inherit (schemeResult.value) rest;
-    in
-    if !schemeResult.success then
-      schemeResult
-    else
-      let
-        endpointResult = endpoint.tryParseDetail rest;
-      in
-      if !endpointResult.success then
-        endpointResult
-      else if types.isUnixSocket endpointResult.value then
-        types.tryErr "'${canonicalScheme}://' requires host:port, not a socket path: \"${input}\""
-      else
-        types.tryOk (mk canonicalScheme endpointResult.value);
-
-  parsers = parsing.suite "secureSocketUrl" tryParseDetail;
-
-  /*
-    Render a secure socket URL in canonical text form.
-
-    `secureSocketUrl`: secureSocketUrl value.
-
-    Returns `<scheme>://<endpoint>` with the canonical scheme, such as
-    "tls://1.2.3.4:443".
-  */
-  toString =
-    secureSocketUrl:
-    let
-      checked = secureSocketUrlArgument "toString" secureSocketUrl;
-    in
-    "${checked.scheme}://${endpoint.toString checked.endpoint}";
-
-  # ===== Construction =====
-
-  /*
-    Build a secure socket URL from a scheme and an already-parsed
-    endpoint.
-
-    `schemeName`: `tls`, `ssl`, `dtls`, or `quic`, matched
-    case-insensitively and canonicalized.
-    `endpointValue`: ipEndpoint or dnsEndpoint value.
-
-    Returns a secureSocketUrl value; throws on a non-string or unknown
-    scheme, a non-endpoint value, or a unixSocket endpoint.
-  */
-  make =
-    schemeName: endpointValue:
-    let
-      caller = "secureSocketUrl.make";
-      canonicalScheme = canonicalizeScheme (lowerAscii (errors.expectType caller "string" schemeName));
-    in
-    if !(schemes ? ${canonicalScheme}) then
-      errors.fail caller "unknown scheme \"${schemeName}\" (${schemeHint})"
-    else
-      mk canonicalScheme (
-        errors.expect caller "ipEndpoint or dnsEndpoint value" isNetworkEndpoint endpointValue
-      );
-
-  # ===== Predicates =====
-
-  /*
-    Check whether a value is a secureSocketUrl value.
-
-    `value`: any value; non-attrsets are accepted and yield false.
-
-    Returns true for an attrset tagged `_type = "secureSocketUrl"`, false
-    otherwise; other fields are not checked.
-  */
-  is = value: types.isSecureSocketUrl value;
-
-  /*
-    Check whether a secure socket URL's scheme is secure: its protocol
-    encrypts the connection, per the scheme registry.
-
-    `secureSocketUrl`: secureSocketUrl value.
-
-    Returns true; every scheme in the registry encrypts with TLS.
-  */
-  isSecure =
-    secureSocketUrl: schemes.${(secureSocketUrlArgument "isSecure" secureSocketUrl).scheme}.secure;
-
-  # ===== Accessors =====
-
-  /*
-    Get the canonical scheme of a secure socket URL.
-
-    `secureSocketUrl`: secureSocketUrl value.
-
-    Returns "dtls", "quic", or "tls".
-  */
-  scheme = secureSocketUrl: (secureSocketUrlArgument "scheme" secureSocketUrl).scheme;
-
-  # ===== Comparison =====
-  #
-  # Sorted by scheme name (dtls < quic < tls), for determinism only, then
-  # by endpoint. Comparing the scheme (not the derived transport) keeps
-  # `dtls` and `quic` — both UDP — distinct. Each ordering function
-  # passes its own name, which its errors report.
-
-  compareFor =
-    function: a: b:
-    let
-      left = secureSocketUrlArgument function a;
-      right = secureSocketUrlArgument function b;
-    in
-    comparison.lexicographic [
-      (comparison.order left.scheme right.scheme)
-      (endpoint.compare left.endpoint right.endpoint)
-    ];
-
-  ordering = comparison.suite compareFor;
-
-  /*
-    Compare two secure socket URLs for equality.
-
-    `a`, `b`: values to compare.
-
-    Returns true when the type tags, schemes, and endpoints match; false
-    for any other value.
-  */
-  eq =
-    a: b:
-    types.bothHaveTag types.tags.secureSocketUrl a b
-    && a.scheme == b.scheme
-    && endpoint.eq a.endpoint b.endpoint;
-in
-{
-  inherit
-    eq
-    is
-    isSecure
-    make
-    scheme
-    schemes
-    toString
-    ;
-  inherit (parsers)
-    isValid
-    parse
-    tryParse
-    ;
-  inherit (ordering)
-    compare
-    ge
-    gt
-    le
-    lt
-    max
-    min
-    ;
-
-  # Defined here rather than in `let`, where `endpoint` and `transport` name
-  # the imported modules.
-  /*
-    Get the endpoint of a secure socket URL.
-
-    `secureSocketUrl`: secureSocketUrl value.
-
-    Returns the ipEndpoint or dnsEndpoint value.
-  */
-  endpoint = secureSocketUrl: (secureSocketUrlArgument "endpoint" secureSocketUrl).endpoint;
-
-  /*
-    Get the transport a secure socket URL runs over, derived from its
-    scheme.
-
-    `secureSocketUrl`: secureSocketUrl value.
-
-    Returns the `tcp` transport for `tls`, `udp` for `dtls` and `quic`.
-  */
-  transport =
-    secureSocketUrl:
-    transport.parse schemes.${(secureSocketUrlArgument "transport" secureSocketUrl).scheme}.transport;
+  targetField = "endpoint";
+  target = endpoint;
+  networkTargetDescription = "ipEndpoint or dnsEndpoint value";
+  networkParseShape = "host:port";
 }

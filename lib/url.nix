@@ -26,21 +26,20 @@
          query = "q=1"; fragment = "f"; }
 */
 let
-  types = import ./internal/types.nix;
+  comparison = import ./internal/comparison.nix;
+  errors = import ./internal/errors.nix;
   parsing = import ./internal/parse.nix;
-  dnsLabel = import ./internal/dns-label.nix;
-  urlHost = import ./url-host.nix;
+  types = import ./internal/types.nix;
+  urlForm = import ./internal/url-form.nix;
   authority = import ./authority.nix;
-  port = import ./port.nix;
-  transport = import ./transport.nix;
-  ipEndpoint = import ./ip-endpoint.nix;
   dnsEndpoint = import ./dns-endpoint.nix;
   dnsName = import ./dns-name.nix;
+  ipEndpoint = import ./ip-endpoint.nix;
+  port = import ./port.nix;
   registry = import ./registry.nix;
-  errors = import ./internal/errors.nix;
-  comparison = import ./internal/comparison.nix;
+  transport = import ./transport.nix;
+  urlHost = import ./url-host.nix;
 
-  lowerAscii = dnsLabel.toLowerAscii;
   mkPort = port.fromInt;
   wellKnownPorts = registry.ports;
   inherit (parsing) uppercasePercentEncodings;
@@ -88,19 +87,21 @@ let
     xmpp = mkScheme wellKnownPorts.tcp.xmpp "tcp" false;
   };
 
-  # Every scheme, generated from `schemes` so the hint cannot drift from
-  # the registry; `attrNames` lists them alphabetically.
-  schemeHint =
-    let
-      names = builtins.attrNames schemes;
-      lastIndex = builtins.length names - 1;
-    in
-    "expected ${builtins.concatStringsSep ", " (builtins.genList (builtins.elemAt names) lastIndex)}, or ${builtins.elemAt names lastIndex}";
+  # The default and effective ports of a checked url.
+  defaultPortOf = url: mkPort schemes.${url.scheme}.defaultPort;
+  effectivePortOf = url: if url.authority.port != null then url.authority.port else defaultPortOf url;
 
-  splitKnownScheme = parsing.splitKnownScheme {
-    canonicalize = lowerAscii;
-    inherit schemes;
-    hint = schemeHint;
+  form = urlForm.authorityForm {
+    typeName = "url";
+    inherit
+      dnsEndpoint
+      dnsName
+      ipEndpoint
+      schemes
+      transport
+      urlHost
+      ;
+    effectivePort = effectivePortOf;
   };
 
   # Build a url from validated components, uppercasing the hex digits of
@@ -114,13 +115,6 @@ let
       query = uppercasePercentEncodings queryValue;
       fragment = uppercasePercentEncodings fragmentValue;
     };
-
-  # Check the url argument of `function`, throwing for any other kind.
-  urlArgument = function: url: errors.expectKind "url.${function}" "url" url;
-
-  # The default and effective ports of a checked url.
-  defaultPortOf = url: mkPort schemes.${url.scheme}.defaultPort;
-  effectivePortOf = url: if url.authority.port != null then url.authority.port else defaultPortOf url;
 
   /*
     RFC 3986 grammars for the components after the authority. A pchar is
@@ -163,7 +157,7 @@ let
   tryParseDetail =
     input:
     let
-      schemeResult = splitKnownScheme input;
+      schemeResult = form.splitKnownScheme input;
       canonicalScheme = schemeResult.value.scheme;
       inherit (schemeResult.value) rest;
     in
@@ -202,7 +196,7 @@ let
       else
         types.tryOk (mk canonicalScheme authorityResult.value pathValue queryValue fragmentValue);
 
-  parsers = parsing.suite "url" tryParseDetail;
+  parsers = form.parsingSuite tryParseDetail;
 
   /*
     Render a URL back to text.
@@ -215,7 +209,7 @@ let
   toString =
     url:
     let
-      checked = urlArgument "toString" url;
+      checked = form.argument "toString" url;
       queryPart = if checked.query == null then "" else "?${checked.query}";
       fragmentPart = if checked.fragment == null then "" else "#${checked.fragment}";
     in
@@ -258,8 +252,7 @@ let
           "query"
         ];
       } arguments;
-      schemeValue = errors.expectType caller "string" checked.scheme;
-      canonicalScheme = lowerAscii schemeValue;
+      canonicalScheme = form.resolveScheme caller checked.scheme;
       authorityValue = errors.expectKind caller "authority" checked.authority;
       pathValue = errors.expectType caller "string" (checked.path or "");
       optionalString = errors.expect caller "string or null" (
@@ -269,63 +262,14 @@ let
       fragmentValue = optionalString (checked.fragment or null);
       componentDetail = componentError pathValue queryValue fragmentValue;
     in
-    if !(schemes ? ${canonicalScheme}) then
-      errors.fail caller "unknown scheme \"${schemeValue}\" (${schemeHint})"
-    else if componentDetail != null then
-      errors.fail caller componentDetail
-    else
-      mk canonicalScheme authorityValue pathValue queryValue fragmentValue;
-
-  # ===== Predicates =====
-
-  /*
-    Check whether a value is a url value.
-
-    `value`: any value.
-
-    Returns true for a url-tagged attrset.
-  */
-  is = value: types.isUrl value;
-
-  /*
-    Check whether a URL's scheme is secure: its protocol encrypts the
-    connection, per the scheme registry. `ssh` and `sftp` are secure
-    without TLS.
-
-    `url`: a url value.
-
-    Returns the scheme's `secure` flag.
-  */
-  isSecure = url: schemes.${(urlArgument "isSecure" url).scheme}.secure;
+    builtins.seq canonicalScheme (
+      if componentDetail != null then
+        errors.fail caller componentDetail
+      else
+        mk canonicalScheme authorityValue pathValue queryValue fragmentValue
+    );
 
   # ===== Accessors =====
-
-  /*
-    Get the scheme of a URL.
-
-    `url`: a url value.
-
-    Returns the lowercase scheme string.
-  */
-  scheme = url: (urlArgument "scheme" url).scheme;
-
-  /*
-    Get the userinfo of a URL.
-
-    `url`: a url value.
-
-    Returns the authority's userinfo string, or null when absent.
-  */
-  userinfo = url: (urlArgument "userinfo" url).authority.userinfo;
-
-  /*
-    Get the host of a URL.
-
-    `url`: a url value.
-
-    Returns the authority's host: an ipv4, ipv6, or regName value.
-  */
-  host = url: (urlArgument "host" url).authority.host;
 
   /*
     Get the default port of a URL's scheme.
@@ -334,7 +278,7 @@ let
 
     Returns the registry default as a port value.
   */
-  defaultPort = url: defaultPortOf (urlArgument "defaultPort" url);
+  defaultPort = url: defaultPortOf (form.argument "defaultPort" url);
 
   /*
     Get the port a URL connects to, filling in the scheme default.
@@ -343,7 +287,7 @@ let
 
     Returns the explicit port value, or the scheme's default port value.
   */
-  effectivePort = url: effectivePortOf (urlArgument "effectivePort" url);
+  effectivePort = url: effectivePortOf (form.argument "effectivePort" url);
 
   /*
     Get the path of a URL.
@@ -352,7 +296,7 @@ let
 
     Returns the path: "" or a string starting with `/`.
   */
-  path = url: (urlArgument "path" url).path;
+  path = url: (form.argument "path" url).path;
 
   /*
     Get the query of a URL.
@@ -361,7 +305,7 @@ let
 
     Returns the query string without `?`, or null when absent.
   */
-  query = url: (urlArgument "query" url).query;
+  query = url: (form.argument "query" url).query;
 
   /*
     Get the fragment of a URL.
@@ -370,37 +314,7 @@ let
 
     Returns the fragment string without `#`, or null when absent.
   */
-  fragment = url: (urlArgument "fragment" url).fragment;
-
-  # ===== Conversions =====
-
-  /*
-    Convert a URL to the L4 connect target for its host and effective port.
-
-    `url`: a url value.
-
-    Returns an ipEndpoint for IP hosts or a dnsEndpoint for registered
-    names that are valid DNS names; throws for other registered names,
-    which have no endpoint.
-  */
-  toEndpoint =
-    url:
-    let
-      checked = urlArgument "toEndpoint" url;
-      hostValue = checked.authority.host;
-      targetPort = effectivePortOf checked;
-    in
-    if urlHost.isIp hostValue then
-      ipEndpoint.make hostValue targetPort
-    else
-      let
-        nameText = urlHost.toString hostValue;
-      in
-      # Guard `toHost`, which would name itself in the error.
-      if dnsName.isValid nameText then
-        dnsEndpoint.make (urlHost.toHost hostValue) targetPort
-      else
-        errors.fail "url.toEndpoint" "registered name \"${nameText}\" is not a valid DNS name";
+  fragment = url: (form.argument "fragment" url).fragment;
 
   # ===== Comparison =====
 
@@ -423,27 +337,20 @@ let
     (userinfo exact), the path with empty read as `/`, query, and
     fragment all match; false for values of other kinds.
   */
-  eq =
+  eq = form.eqWith (
     a: b:
-    types.bothHaveTag types.tags.url a b
-    && a.scheme == b.scheme
-    && authority.eq (effectiveAuthority a) (effectiveAuthority b)
+    authority.eq (effectiveAuthority a) (effectiveAuthority b)
     && effectivePath a == effectivePath b
     && a.query == b.query
-    && a.fragment == b.fragment;
+    && a.fragment == b.fragment
+  );
 
   # Order by scheme, host, effective port, userinfo, path (empty read as
   # `/`), query, then fragment (null userinfo, query, or fragment first).
   # The operands are checked first, so the delegated comparison cannot
   # fail and name itself.
-  ordering = comparison.suite (
-    function: a: b:
-    let
-      left = urlArgument function a;
-      right = urlArgument function b;
-    in
-    comparison.lexicographic [
-      (comparison.order left.scheme right.scheme)
+  ordering = form.comparisonSuite (
+    left: right: [
       (authority.compare (effectiveAuthority left) (effectiveAuthority right))
       (comparison.order (effectivePath left) (effectivePath right))
       (comparison.optional comparison.order left.query right.query)
@@ -451,65 +358,18 @@ let
     ]
   );
 in
-{
+form.public
+// {
   inherit
     defaultPort
     effectivePort
     eq
     fragment
-    host
-    is
-    isSecure
     make
     path
     query
-    scheme
-    schemes
-    toEndpoint
     toString
-    userinfo
     ;
-  inherit (parsers)
-    isValid
-    parse
-    tryParse
-    ;
-  inherit (ordering)
-    compare
-    ge
-    gt
-    le
-    lt
-    max
-    min
-    ;
-
-  # Defined here rather than in `let`, where `authority`, `port` and
-  # `transport` name the imported modules.
-  /*
-    Get the authority of a URL.
-
-    `url`: a url value.
-
-    Returns the authority value: userinfo, host, and explicit port.
-  */
-  authority = url: (urlArgument "authority" url).authority;
-
-  /*
-    Get the explicit port of a URL; see `effectivePort` for the port in use.
-
-    `url`: a url value.
-
-    Returns the authority's port value, or null when the input omitted it.
-  */
-  port = url: (urlArgument "port" url).authority.port;
-
-  /*
-    Get the L4 transport of a URL's scheme.
-
-    `url`: a url value.
-
-    Returns a transport value (`tcp` or `udp`) from the scheme registry.
-  */
-  transport = url: transport.parse schemes.${(urlArgument "transport" url).scheme}.transport;
 }
+// parsers
+// ordering

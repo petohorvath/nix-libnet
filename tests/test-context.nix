@@ -18,6 +18,7 @@
     format = import ../lib/internal/format.nix;
     parse = import ../lib/internal/parse.nix;
     types = import ../lib/internal/types.nix;
+    urlForm = import ../lib/internal/url-form.nix;
   };
   helpers = import ./helpers/harness.nix;
 }

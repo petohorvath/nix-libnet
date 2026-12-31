@@ -1,6 +1,5 @@
 /*
-  Internal: shared RFC 1123 DNS label syntax, numeric labels and case
-  folding.
+  Internal: shared RFC 1123 DNS label syntax and numeric labels.
 
   A DNS label is a single component between dots: in `foo.example.com`
   the labels are `foo`, `example`, `com`. Both `libnet.hostname` (a
@@ -73,69 +72,6 @@ let
       errors.fail caller "expected ${expected}, got numeric hostname \"${value.value}\", which reads as an IPv4 address"
     else
       errors.fail caller "expected ${expected}, got ${errors.describe value}";
-
-  # ASCII-only lowercase for case-insensitive equality and ordering (DNS
-  # labels are case-insensitive). Names are ASCII by validation, so this
-  # is exhaustive within the domain. Hand-rolled to keep the core
-  # dependency-free of nixpkgs.lib.
-  toLowerAscii =
-    builtins.replaceStrings
-      [
-        "A"
-        "B"
-        "C"
-        "D"
-        "E"
-        "F"
-        "G"
-        "H"
-        "I"
-        "J"
-        "K"
-        "L"
-        "M"
-        "N"
-        "O"
-        "P"
-        "Q"
-        "R"
-        "S"
-        "T"
-        "U"
-        "V"
-        "W"
-        "X"
-        "Y"
-        "Z"
-      ]
-      [
-        "a"
-        "b"
-        "c"
-        "d"
-        "e"
-        "f"
-        "g"
-        "h"
-        "i"
-        "j"
-        "k"
-        "l"
-        "m"
-        "n"
-        "o"
-        "p"
-        "q"
-        "r"
-        "s"
-        "t"
-        "u"
-        "v"
-        "w"
-        "x"
-        "y"
-        "z"
-      ];
 in
 {
   inherit
@@ -145,6 +81,5 @@ in
     isNumericLabel
     isValidLabel
     labelPattern
-    toLowerAscii
     ;
 }

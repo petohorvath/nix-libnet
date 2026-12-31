@@ -551,6 +551,14 @@ in
     };
     expectedError.msg = "^libnet\\.url\\.make: unknown scheme \"gopher\" \\(expected amqp, amqps, coap, .*, wss, or xmpp\\)$";
   };
+  testMakeBadSchemeReportedBeforeBadPath = {
+    expr = url.make {
+      scheme = "gopher";
+      authority = authority.parse "h";
+      path = "noslash";
+    };
+    expectedError.msg = "^libnet\\.url\\.make: unknown scheme \"gopher\" \\(expected amqp, amqps, coap, .*, wss, or xmpp\\)$";
+  };
   testMakeBadSchemeNonString = {
     expr = url.make {
       scheme = null;

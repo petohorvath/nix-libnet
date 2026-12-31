@@ -222,6 +222,10 @@ in
     );
     expectedError.msg = "^libnet\\.proxyUrl\\.make: unknown scheme \"ftp\" \\(expected http, https, socks4, socks4a, socks5, or socks5h\\)$";
   };
+  testMakeUnknownSchemeReportedBeforeMissingPort = {
+    expr = proxyUrl.make "ftp" (authority.make { host = urlHost.parse "h"; });
+    expectedError.msg = "^libnet\\.proxyUrl\\.make: unknown scheme \"ftp\" \\(expected http, https, socks4, socks4a, socks5, or socks5h\\)$";
+  };
   testMakeNoPortThrows = {
     expr = proxyUrl.make "socks5" (authority.make { host = urlHost.parse "h"; });
     expectedError.msg = "^libnet\\.proxyUrl\\.make: a proxy URL requires an explicit port$";
