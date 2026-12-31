@@ -14,8 +14,8 @@
     => [ "10.0.0.0/30" ]
 */
 let
+  address = import ./internal/address.nix;
   bits = import ./internal/bits.nix;
-  carry = import ./internal/carry.nix;
   comparison = import ./internal/comparison.nix;
   errors = import ./internal/errors.nix;
   parsing = import ./internal/parse.nix;
@@ -42,17 +42,13 @@ let
     address: a: b:
     (compareFor address) a b <= 0;
 
-  # Same-family address equality on the raw representation.
-  sameAddress =
-    left: right: if isV4 left then left.value == right.value else left.words == right.words;
-
-  # Whether `address` is the highest address of its family.
+  # Whether `target` is the highest address of its family.
   isTopAddress =
-    address:
-    if isV4 address then
-      address.value == bits.mask32
+    target:
+    if isV4 target then
+      target.value == bits.mask32
     else
-      address.words == [
+      ipv6.toWords target == [
         bits.mask32
         bits.mask32
         bits.mask32
@@ -209,7 +205,7 @@ let
     let
       checked = ipRangeArgument "isSingleton" range;
     in
-    sameAddress checked.from checked.to;
+    ip.eq checked.from checked.to;
 
   # ===== Accessors =====
 
@@ -240,44 +236,21 @@ let
   */
   version = range: if isV4 (ipRangeArgument "version" range).from then 4 else 6;
 
-  /*
-    The address count of `range`, or null when it reaches 2^63, which a
-    Nix int cannot hold. The IPv6 count is checked on the words before
-    any arithmetic that could overflow, which Nix 2.18 would wrap
-    silently.
-  */
+  # The address count of `range`, or null when it reaches 2^63, which a
+  # Nix int cannot hold.
   sizeOrNull =
-    range:
+    function: range:
     if isV4 range.from then
       range.to.value - range.from.value + 1
     else
-      let
-        word =
-          i: borrow:
-          carry.sub32 (builtins.elemAt range.to.words i) (builtins.elemAt range.from.words i) borrow;
-        word3 = word 3 0;
-        word2 = word 2 word3.borrow;
-        word1 = word 1 word2.borrow;
-        word0 = word 0 word1.borrow;
-        # 2^31 - 1, the largest high word of a difference below 2^63.
-        highMax = 2147483647;
-      in
-      if
-        word0.diff != 0
-        || word1.diff != 0
-        || word2.diff > highMax
-        || (word2.diff == highMax && word3.diff == bits.mask32)
-      then
-        null
-      else
-        word2.diff * bits.pow2_32 + word3.diff + 1;
+      address.ipv6.spanOrNull "ipRange.${function}" range.from range.to;
 
   # The address count of `range`, throwing on behalf of `function` when
   # it reaches 2^63.
   sizeFor =
     function: range:
     let
-      rangeSize = sizeOrNull range;
+      rangeSize = sizeOrNull function range;
     in
     if rangeSize == null then
       errors.fail "ipRange.${function}" "range too large for a Nix integer (2^63 or more addresses)"
@@ -368,8 +341,7 @@ let
 
   # Whether same-family `left` ends immediately before `right` starts. A
   # range ending at the family's top address has no upward neighbour.
-  endsBefore =
-    left: right: !(isTopAddress left.to) && sameAddress ((addFor left.to) 1 left.to) right.from;
+  endsBefore = left: right: !(isTopAddress left.to) && ip.eq ((addFor left.to) 1 left.to) right.from;
 
   adjacent = a: b: a.from._type == b.from._type && (endsBefore a b || endsBefore b a);
 
@@ -447,7 +419,7 @@ let
     range:
     let
       checked = ipRangeArgument "addresses" range;
-      rangeSize = sizeOrNull checked;
+      rangeSize = sizeOrNull "addresses" checked;
     in
     # `addressesUnbounded` throws where a Nix int cannot hold the size.
     if rangeSize == null then
@@ -474,7 +446,7 @@ let
     let
       offset = intArgument "addressAt" n;
       checked = ipRangeArgument "addressAt" range;
-      rangeSize = sizeOrNull checked;
+      rangeSize = sizeOrNull "addressAt" checked;
     in
     if rangeSize != null && (offset >= rangeSize || offset < 0 - rangeSize) then
       errors.fail "ipRange.addressAt" "index out of range [-${builtins.toString rangeSize}, ${builtins.toString rangeSize}): ${builtins.toString offset}"
@@ -533,7 +505,7 @@ let
                 networkAddress = cidr.networkAddress block;
                 topAddress = cidr.topAddress block;
               in
-              if (sameAddress networkAddress start) && (lessOrEqual topAddress end) then
+              if (ip.eq networkAddress start) && (lessOrEqual topAddress end) then
                 prefix
               else
                 tryPrefix (prefix + 1);

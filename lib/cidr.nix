@@ -15,8 +15,8 @@
     => "2001:db8::/32"
 */
 let
+  address = import ./internal/address.nix;
   bits = import ./internal/bits.nix;
-  carry = import ./internal/carry.nix;
   comparison = import ./internal/comparison.nix;
   errors = import ./internal/errors.nix;
   parsing = import ./internal/parse.nix;
@@ -102,13 +102,14 @@ let
     if isV4 ip then
       ipv4.fromInt (builtins.bitAnd ip.value (netmaskV4Int prefixLength))
     else
+      let
+        words = ipv6.toWords ip;
+      in
       ipv6.fromWords (
-        builtins.genList (i: builtins.bitAnd (builtins.elemAt ip.words i) (wordMaskIpv6 i prefixLength)) 4
+        builtins.genList (i: builtins.bitAnd (builtins.elemAt words i) (wordMaskIpv6 i prefixLength)) 4
       );
 
-  sameAddress = a: b: if isV4 a then a.value == b.value else a.words == b.words;
-
-  hasHostBits = ip: prefixLength: !(sameAddress ip (zeroHostBits ip prefixLength));
+  hasHostBits = target: prefixLength: !(ip.eq target (zeroHostBits target prefixLength));
 
   formatAddress = ip: if isV4 ip then ipv4.toString ip else ipv6.toString ip;
 
@@ -265,10 +266,11 @@ let
     if isV4 base then
       ipv4.fromInt (builtins.bitOr base.value (hostmaskV4Int prefixLength))
     else
+      let
+        words = ipv6.toWords base;
+      in
       ipv6.fromWords (
-        builtins.genList (
-          i: builtins.bitOr (builtins.elemAt base.words i) (wordHostmaskIpv6 i prefixLength)
-        ) 4
+        builtins.genList (i: builtins.bitOr (builtins.elemAt words i) (wordHostmaskIpv6 i prefixLength)) 4
       );
 
   /*
@@ -606,52 +608,6 @@ let
 
   # ===== Restructuring =====
 
-  /*
-    Compute the IPv6 address `base + i * 2^shift` directly on 32-bit words.
-    `subnets` uses it because 2^shift can exceed the 62-bit limit of
-    `bits.pow2`. The caller guarantees 0 <= shift < 128 when i > 0 and
-    that `bits.shl (shift mod 32) i` fits in a Nix int.
-  */
-  v6AddBlockOffset =
-    shift: i: base:
-    if i == 0 then
-      base
-    else
-      let
-        wordIndex = 3 - (shift / 32);
-        shiftInWord = shift - 32 * (shift / 32);
-        shifted = bits.shl shiftInWord i;
-        lowPart = builtins.bitAnd shifted bits.mask32;
-        highPart = if shiftInWord == 0 then 0 else bits.shr (32 - shiftInWord) i;
-      in
-      if wordIndex == 0 && highPart > 0 then
-        errors.fail "cidr.subnets" "block offset overflow beyond 2^128"
-      else
-        let
-          offsetWord =
-            index:
-            if index == wordIndex then
-              lowPart
-            else if index == wordIndex - 1 then
-              highPart
-            else
-              0;
-          inherit (base) words;
-          result3 = carry.add32 (builtins.elemAt words 3) (offsetWord 3) 0;
-          result2 = carry.add32 (builtins.elemAt words 2) (offsetWord 2) result3.carry;
-          result1 = carry.add32 (builtins.elemAt words 1) (offsetWord 1) result2.carry;
-          result0 = carry.add32 (builtins.elemAt words 0) (offsetWord 0) result1.carry;
-        in
-        if result0.carry == 1 then
-          errors.fail "cidr.subnets" "block offset overflow beyond 2^128"
-        else
-          ipv6.fromWords [
-            result0.sum
-            result1.sum
-            result2.sum
-            result3.sum
-          ];
-
   # Split `block` into 2^n blocks; `n` fits the family and is at most 16.
   split =
     n: block:
@@ -666,7 +622,7 @@ let
           in
           i: mk (ipv4.add (i * blockSize) base) newPrefix
         else
-          i: mk (v6AddBlockOffset bitsToShift i base) newPrefix;
+          i: mk (address.ipv6.addShifted "cidr.subnets" bitsToShift i base) newPrefix;
     in
     builtins.genList blockAt (bits.pow2 n);
 
@@ -731,9 +687,8 @@ let
   eq =
     a: b:
     types.bothHaveTag types.tags.cidr a b
-    && a.networkAddress._type == b.networkAddress._type
     && a.prefix == b.prefix
-    && sameAddress a.networkAddress b.networkAddress;
+    && ip.eq a.networkAddress b.networkAddress;
 
   # Order checked blocks by family, network address, then prefix.
   order =

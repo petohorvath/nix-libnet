@@ -119,12 +119,10 @@ let
 in
 {
   inherit
-    hex
     hex1
     hex2
     hex4
     ipv4
     ipv6
-    longestZeroRun
     ;
 }

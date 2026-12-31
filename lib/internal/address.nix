@@ -12,7 +12,6 @@
 */
 let
   bits = import ./bits.nix;
-  carry = import ./carry.nix;
   errors = import ./errors.nix;
   formatting = import ./format.nix;
 
@@ -92,6 +91,34 @@ let
 
   # ===== 128-bit words =====
 
+  # 32-bit add with carry-in (0 or 1). Output: { sum; carry; }.
+  add32 =
+    a: b: carryIn:
+    let
+      total = a + b + carryIn;
+    in
+    {
+      sum = builtins.bitAnd total bits.mask32;
+      carry = if total > bits.mask32 then 1 else 0;
+    };
+
+  # 32-bit subtract with borrow-in (0 or 1). Output: { diff; borrow; }.
+  sub32 =
+    a: b: borrowIn:
+    let
+      total = a - b - borrowIn;
+    in
+    if total < 0 then
+      {
+        diff = total + bits.pow2_32;
+        borrow = 1;
+      }
+    else
+      {
+        diff = total;
+        borrow = 0;
+      };
+
   # An integer offset as four u32 words of a 128-bit two's complement
   # number, most significant first. `offset - low` is a multiple of 2^32
   # no smaller than `offset`, so the division is exact and cannot
@@ -110,10 +137,50 @@ let
       low
     ];
 
+  # `count * 2^bitShift` as four u32 words, or null when it exceeds 128
+  # bits. Every intermediate stays within u32 so no shift can overflow a
+  # Nix integer.
+  shiftedWords =
+    bitShift: count:
+    let
+      wordShift = bitShift / 32;
+      bitOffset = bitShift - 32 * wordShift;
+      low32 = builtins.bitAnd count bits.mask32;
+      high32 = bits.shr 32 count;
+      lowMask = bits.mask (32 - bitOffset);
+      part0 = if bitOffset == 0 then low32 else bits.shl bitOffset (builtins.bitAnd low32 lowMask);
+      part1 =
+        if bitOffset == 0 then
+          high32
+        else
+          bits.shl bitOffset (builtins.bitAnd high32 lowMask) + bits.shr (32 - bitOffset) low32;
+      part2 = if bitOffset == 0 then 0 else bits.shr (32 - bitOffset) high32;
+      baseWord = 3 - wordShift;
+      wordAt =
+        index:
+        if index == baseWord then
+          part0
+        else if index == baseWord - 1 then
+          part1
+        else if index == baseWord - 2 then
+          part2
+        else
+          0;
+    in
+    if bitShift >= 128 || (part1 > 0 && baseWord < 1) || (part2 > 0 && baseWord < 2) then
+      null
+    else
+      [
+        (wordAt 0)
+        (wordAt 1)
+        (wordAt 2)
+        (wordAt 3)
+      ];
+
   addWords =
     a: b:
     let
-      wordSum = i: carryIn: carry.add32 (builtins.elemAt a i) (builtins.elemAt b i) carryIn;
+      wordSum = i: carryIn: add32 (builtins.elemAt a i) (builtins.elemAt b i) carryIn;
       result3 = wordSum 3 0;
       result2 = wordSum 2 result3.carry;
       result1 = wordSum 1 result2.carry;
@@ -132,7 +199,7 @@ let
   subWords =
     a: b:
     let
-      wordDiff = i: borrowIn: carry.sub32 (builtins.elemAt a i) (builtins.elemAt b i) borrowIn;
+      wordDiff = i: borrowIn: sub32 (builtins.elemAt a i) (builtins.elemAt b i) borrowIn;
       result3 = wordDiff 3 0;
       result2 = wordDiff 2 result3.borrow;
       result1 = wordDiff 1 result2.borrow;
@@ -148,24 +215,36 @@ let
       inherit (result0) borrow;
     };
 
-  # The smallest Nix integer, -2^63, which has no literal.
-  minInt = -9223372036854775807 - 1;
+  # The Nix signed 64-bit integer bounds; `-2^63` has no literal.
+  maxInt = 9223372036854775807;
+  minInt = -maxInt - 1;
+
+  # Unsigned 128-bit value as a non-negative Nix integer, or null when it
+  # reaches 2^63.
+  wordsToIntOrNull =
+    wordList:
+    let
+      word0 = builtins.elemAt wordList 0;
+      word1 = builtins.elemAt wordList 1;
+      word2 = builtins.elemAt wordList 2;
+      word3 = builtins.elemAt wordList 3;
+    in
+    if word0 == 0 && word1 == 0 && word2 < 2147483648 then word2 * bits.pow2_32 + word3 else null;
 
   /*
-    Arithmetic on an address stored as four u32 `words`, IPv6. A
-    negative offset is 2^128 plus the offset in two's complement, so the
-    result stays in range exactly when the carry or borrow out of the top
-    word is 1 for a negative offset and 0 otherwise.
+    Arithmetic on an IPv6 address stored as four u32 `words`. A negative
+    offset is 2^128 plus the offset in two's complement, so the result
+    stays in range exactly when the carry or borrow out of the top word
+    is 1 for a negative offset and 0 otherwise.
   */
-  words =
-    { format }:
+  ipv6Arithmetic =
     let
-      typeName = "ipv6";
       mk = words: {
-        _type = typeName;
+        _type = "ipv6";
         inherit words;
       };
-      wordsOf = caller: address: (errors.expectKind caller typeName address).words;
+      format = ip: formatting.ipv6 ip.words;
+      wordsOf = caller: address: (errors.expectKind caller "ipv6" address).words;
       # The carry or borrow out of the top word of an in-range result.
       expectedCarry = offset: if offset < 0 then 1 else 0;
     in
@@ -192,6 +271,29 @@ let
         else
           mk result.words;
 
+      # Offset `address` upward by `n * 2^shift`, for block strides that
+      # exceed the 62-bit limit of `bits.pow2`.
+      addShifted =
+        caller: shift: n: address:
+        let
+          bitShift = errors.intArgument caller shift;
+          count = errors.intArgument caller n;
+          addressWords = wordsOf caller address;
+          offset = shiftedWords bitShift count;
+          result = addWords addressWords offset;
+        in
+        if bitShift < 0 then
+          errors.fail caller "shift must not be negative: ${builtins.toString bitShift}"
+        else if count < 0 then
+          errors.fail caller "multiplier must not be negative: ${builtins.toString count}"
+        else if count == 0 then
+          builtins.seq addressWords (mk addressWords)
+        else if offset == null || result.carry != 0 then
+          outOfRange null caller
+            "${format address} + ${builtins.toString count} * 2^${builtins.toString bitShift}"
+        else
+          mk result.words;
+
       # `b - a` as an integer. A magnitude below 2^63 fits either way,
       # and exactly 2^63 fits only as the negative -2^63.
       diff =
@@ -201,25 +303,43 @@ let
           wordsB = wordsOf caller b;
           forward = subWords wordsB wordsA;
           magnitude = if forward.borrow == 0 then forward.words else (subWords wordsA wordsB).words;
-          word0 = builtins.elemAt magnitude 0;
-          word1 = builtins.elemAt magnitude 1;
-          word2 = builtins.elemAt magnitude 2;
-          word3 = builtins.elemAt magnitude 3;
-          fits = word0 == 0 && word1 == 0 && word2 < 2147483648; # 2^31
-          isMinInt = forward.borrow == 1 && word0 == 0 && word1 == 0 && word2 == 2147483648 && word3 == 0;
-          value = word2 * bits.pow2_32 + word3;
+          value = wordsToIntOrNull magnitude;
+          isMinInt =
+            forward.borrow == 1
+            &&
+              magnitude == [
+                0
+                0
+                2147483648
+                0
+              ];
         in
         if isMinInt then
           minInt
-        else if !fits then
+        else if value == null then
           errors.fail caller "difference out of the Nix integer range: ${format b} - ${format a}"
         else if forward.borrow == 0 then
           value
         else
           0 - value;
-    };
 
-  ipv6Arithmetic = words { format = ip: formatting.ipv6 ip.words; };
+      # Inclusive count `to - from + 1` as a Nix integer, or null when it
+      # reaches 2^63. Throws when `from > to`.
+      spanOrNull =
+        caller: from: to:
+        let
+          fromWords = wordsOf caller from;
+          toWords = wordsOf caller to;
+          forward = builtins.seq fromWords (subWords toWords fromWords);
+          difference = wordsToIntOrNull forward.words;
+        in
+        if forward.borrow != 0 then
+          errors.fail caller "from > to: ${format from}-${format to}"
+        else if difference == null || difference == maxInt then
+          null
+        else
+          difference + 1;
+    };
 
   # ===== Part lists =====
 
@@ -295,7 +415,6 @@ in
   inherit
     offsetWithin
     scalar
-    words
     ;
 
   ipv4 = ipv4Arithmetic // {
