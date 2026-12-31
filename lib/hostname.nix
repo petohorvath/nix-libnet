@@ -54,7 +54,7 @@ let
     if !(dnsLabel.isValidLabel input) then
       types.tryErr "invalid hostname \"${input}\" (expected 1-63 ASCII alphanumerics or hyphens, starting and ending with alphanumeric)"
     else
-      types.tryOk (mk (dnsLabel.toLowerAscii input));
+      types.tryOk (mk (parsing.toLowerAscii input));
 
   parsers = parsing.suite "hostname" tryParseDetail;
 

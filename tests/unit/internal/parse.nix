@@ -795,4 +795,24 @@ in
       "aBc%2Fdef"
     ];
   };
+
+  # ===== toLowerAscii =====
+  testToLowerAscii = {
+    expr = map parsing.toLowerAscii [
+      ""
+      "abc"
+      "ABCXYZ"
+      "My_Host-123%2F"
+      "TCP"
+      "café"
+    ];
+    expected = [
+      ""
+      "abc"
+      "abcxyz"
+      "my_host-123%2f"
+      "tcp"
+      "café"
+    ];
+  };
 }

@@ -88,7 +88,7 @@ let
       else if dnsLabel.isNumericLabel (builtins.elemAt parts (partCount - 1)) then
         types.tryErr "\"${input}\" reads as an IPv4 address (numeric rightmost label)"
       else
-        types.tryOk (mk (dnsLabel.toLowerAscii input));
+        types.tryOk (mk (parsing.toLowerAscii input));
 
   parsers = parsing.suite "domain" tryParseDetail;
 

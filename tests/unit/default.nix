@@ -36,6 +36,7 @@ in
     format = import ./internal/format.nix testContext;
     parse = import ./internal/parse.nix testContext;
     types = import ./internal/types.nix testContext;
+    url-form = import ./internal/url-form.nix testContext;
   };
   ip = import ./ip.nix testContext;
   ip-bindpoint = import ./ip-bindpoint.nix testContext;

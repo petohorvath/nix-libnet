@@ -21,19 +21,16 @@
     => { _type = "proxyUrl"; scheme = "socks5"; authority = <authority>; }
 */
 let
-  comparison = import ./internal/comparison.nix;
   errors = import ./internal/errors.nix;
-  types = import ./internal/types.nix;
   parsing = import ./internal/parse.nix;
-  dnsLabel = import ./internal/dns-label.nix;
+  types = import ./internal/types.nix;
+  urlForm = import ./internal/url-form.nix;
   authority = import ./authority.nix;
-  urlHost = import ./url-host.nix;
-  transport = import ./transport.nix;
-  ipEndpoint = import ./ip-endpoint.nix;
   dnsEndpoint = import ./dns-endpoint.nix;
   dnsName = import ./dns-name.nix;
-
-  lowerAscii = dnsLabel.toLowerAscii;
+  ipEndpoint = import ./ip-endpoint.nix;
+  transport = import ./transport.nix;
+  urlHost = import ./url-host.nix;
 
   # Closed registry of proxy schemes, `scheme -> { transport; secure; }`.
   # `secure` covers the client-to-proxy hop: only `https` encrypts it;
@@ -51,23 +48,24 @@ let
     socks5h = mkScheme false;
   };
 
-  schemeHint = "expected http, https, socks4, socks4a, socks5, or socks5h";
-
-  splitKnownScheme = parsing.splitKnownScheme {
-    canonicalize = lowerAscii;
-    inherit schemes;
-    hint = schemeHint;
+  form = urlForm.authorityForm {
+    typeName = "proxyUrl";
+    inherit
+      dnsEndpoint
+      dnsName
+      ipEndpoint
+      schemes
+      transport
+      urlHost
+      ;
   };
 
-  mk = schemeValue: authorityValue: {
-    _type = "proxyUrl";
-    scheme = schemeValue;
-    authority = authorityValue;
-  };
-
-  # Check the proxyUrl argument of `function`, throwing for any other
-  # kind.
-  proxyUrlArgument = function: errors.expectKind "proxyUrl.${function}" "proxyUrl";
+  mk =
+    schemeValue: authorityValue:
+    types.mkStrict "proxyUrl" {
+      scheme = schemeValue;
+      authority = authorityValue;
+    };
 
   # ===== Parsing =====
 
@@ -84,7 +82,7 @@ let
   tryParseDetail =
     input:
     let
-      schemeResult = splitKnownScheme input;
+      schemeResult = form.splitKnownScheme input;
       canonicalScheme = schemeResult.value.scheme;
       inherit (schemeResult.value) rest;
     in
@@ -107,7 +105,7 @@ let
       else
         types.tryOk (mk canonicalScheme authorityResult.value);
 
-  parsers = parsing.suite "proxyUrl" tryParseDetail;
+  parsers = form.parsingSuite tryParseDetail;
 
   /*
     Render a proxy URL as `<scheme>://<authority>`.
@@ -119,7 +117,7 @@ let
   toString =
     proxyUrl:
     let
-      checked = proxyUrlArgument "toString" proxyUrl;
+      checked = form.argument "toString" proxyUrl;
     in
     "${checked.scheme}://${authority.toString checked.authority}";
 
@@ -138,115 +136,19 @@ let
     schemeName: authorityValue:
     let
       caller = "proxyUrl.make";
-      canonicalScheme = lowerAscii (errors.expectType caller "string" schemeName);
+      canonicalScheme = form.resolveScheme caller schemeName;
       checked = errors.expectKind caller "authority" authorityValue;
     in
-    if !(schemes ? ${canonicalScheme}) then
-      errors.fail caller "unknown scheme \"${schemeName}\" (${schemeHint})"
-    else if checked.port == null then
+    if checked.port == null then
       errors.fail caller "a proxy URL requires an explicit port"
     else
       mk canonicalScheme checked;
 
-  # ===== Predicates =====
-
-  /*
-    Check whether a value is a proxyUrl value.
-
-    `value`: any value.
-
-    Returns true for a proxyUrl-tagged attrset.
-  */
-  is = value: types.isProxyUrl value;
-
-  /*
-    Check whether a proxy URL's scheme is secure: its protocol encrypts
-    the client-to-proxy connection, per the scheme registry. Only `https`
-    does; `http` and every SOCKS scheme (including `socks5h`, whose `h`
-    means remote DNS) reach the proxy in plaintext.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns true only for the `https` scheme.
-  */
-  isSecure = proxyUrl: schemes.${(proxyUrlArgument "isSecure" proxyUrl).scheme}.secure;
-
-  # ===== Accessors =====
-
-  /*
-    Get the scheme of a proxy URL.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the lowercase scheme string.
-  */
-  scheme = proxyUrl: (proxyUrlArgument "scheme" proxyUrl).scheme;
-
-  /*
-    Get the userinfo of a proxy URL.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the authority's raw userinfo string, or null when absent.
-  */
-  userinfo = proxyUrl: (proxyUrlArgument "userinfo" proxyUrl).authority.userinfo;
-
-  /*
-    Get the host of a proxy URL.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the authority's host: an ipv4, ipv6, or regName value.
-  */
-  host = proxyUrl: (proxyUrlArgument "host" proxyUrl).authority.host;
-
-  # ===== Conversions =====
-
-  /*
-    Convert a proxy URL to the endpoint for its host and port.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns an ipEndpoint for IP hosts or a dnsEndpoint for registered
-    names that are valid DNS names; throws for other registered names,
-    which have no endpoint.
-  */
-  toEndpoint =
-    proxyUrl:
-    let
-      checked = proxyUrlArgument "toEndpoint" proxyUrl;
-      hostValue = checked.authority.host;
-      targetPort = checked.authority.port;
-    in
-    if urlHost.isIp hostValue then
-      ipEndpoint.make hostValue targetPort
-    else
-      let
-        nameText = urlHost.toString hostValue;
-      in
-      # Guard `toHost`, which would name itself in the error.
-      if dnsName.isValid nameText then
-        dnsEndpoint.make (urlHost.toHost hostValue) targetPort
-      else
-        errors.fail "proxyUrl.toEndpoint" "registered name \"${nameText}\" is not a valid DNS name";
-
   # ===== Comparison =====
-  #
-  # Sorted by scheme name, for determinism only, then by authority. Each
-  # ordering function passes its own name, which its errors report.
 
-  compareFor =
-    function: a: b:
-    let
-      left = proxyUrlArgument function a;
-      right = proxyUrlArgument function b;
-    in
-    comparison.lexicographic [
-      (comparison.order left.scheme right.scheme)
-      (authority.compare left.authority right.authority)
-    ];
-
-  ordering = comparison.suite compareFor;
+  ordering = form.comparisonSuite (
+    left: right: [ (authority.compare left.authority right.authority) ]
+  );
 
   /*
     Test two proxy URLs for equality.
@@ -257,68 +159,15 @@ let
     `socks5h`) and the authorities are equal, including userinfo; false
     for any other value.
   */
-  eq =
-    a: b:
-    types.bothHaveTag types.tags.proxyUrl a b
-    && a.scheme == b.scheme
-    && authority.eq a.authority b.authority;
+  eq = form.eqWith (a: b: authority.eq a.authority b.authority);
 in
-{
+form.public
+// {
   inherit
     eq
-    host
-    is
-    isSecure
     make
-    scheme
-    schemes
-    toEndpoint
     toString
-    userinfo
     ;
-  inherit (parsers)
-    isValid
-    parse
-    tryParse
-    ;
-  inherit (ordering)
-    compare
-    ge
-    gt
-    le
-    lt
-    max
-    min
-    ;
-
-  # Defined here rather than in `let`, where `authority`, `port` and
-  # `transport` name the imported modules.
-  /*
-    Get the authority of a proxy URL; reach the host, userinfo, and port
-    through it.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the authority value.
-  */
-  authority = proxyUrl: (proxyUrlArgument "authority" proxyUrl).authority;
-
-  /*
-    Get the port of a proxy URL.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the authority's port value, which a proxy URL always carries.
-  */
-  port = proxyUrl: (proxyUrlArgument "port" proxyUrl).authority.port;
-
-  /*
-    Get the transport of a proxy URL's scheme.
-
-    `proxyUrl`: a proxyUrl value.
-
-    Returns the `tcp` transport value; every proxy scheme runs over TCP.
-  */
-  transport =
-    proxyUrl: transport.parse schemes.${(proxyUrlArgument "transport" proxyUrl).scheme}.transport;
 }
+// parsers
+// ordering
