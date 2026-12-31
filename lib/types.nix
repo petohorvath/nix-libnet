@@ -239,7 +239,7 @@ let
         }
       );
 
-  stringTypes = {
+  stringTypeSpecs = {
     ipv4.description = "IPv4 address (dotted-quad)";
     ipv6.description = "IPv6 address";
     ip.description = "IP address (IPv4 or IPv6)";
@@ -302,7 +302,7 @@ let
     host.description = "host (IP address, hostname or domain)";
   };
 
-  intTypes = {
+  intTypeSpecs = {
     port = "port";
     vlanId = "VLAN ID";
     mtu = "MTU";
@@ -310,5 +310,5 @@ let
   };
 in
 {
-  types = builtins.mapAttrs mkStringType stringTypes // builtins.mapAttrs mkIntType intTypes;
+  types = builtins.mapAttrs mkStringType stringTypeSpecs // builtins.mapAttrs mkIntType intTypeSpecs;
 }

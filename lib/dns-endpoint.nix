@@ -124,7 +124,7 @@ let
 
     Returns a Boolean.
   */
-  isHostname = endpoint: types.hasTag "hostname" (dnsEndpointArgument "isHostname" endpoint).name;
+  isHostname = endpoint: dnsName.isHostname (dnsEndpointArgument "isHostname" endpoint).name;
 
   /*
     Test whether the endpoint's name is a multi-label domain.
@@ -133,7 +133,7 @@ let
 
     Returns a Boolean.
   */
-  isDomain = endpoint: types.hasTag "domain" (dnsEndpointArgument "isDomain" endpoint).name;
+  isDomain = endpoint: dnsName.isDomain (dnsEndpointArgument "isDomain" endpoint).name;
 
   # ===== Accessors =====
 

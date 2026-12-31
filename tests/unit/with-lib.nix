@@ -24,11 +24,15 @@ in
     expected = builtins.sort builtins.lessThan (builtins.attrNames libnet ++ [ "types" ]);
   };
   testTypeNamesNeedNoLib = {
-    expr = builtins.all (name: unforcedLib.types ? ${name}) [
-      "ipv4"
-      "ipv4Cidr"
-      "port"
-    ];
+    expr =
+      let
+        names = builtins.attrNames unforcedLib.types;
+      in
+      builtins.all (name: builtins.elem name names) [
+        "ipv4"
+        "ipv4Cidr"
+        "port"
+      ];
     expected = true;
   };
 }
