@@ -150,69 +150,35 @@ let
 
   # ===== Forwarded predicates =====
 
+  # The seven address-classification predicates forwarded by `ip` and by
+  # address-bearing namespaces (`interfaceAddress`, `ipEndpoint`,
+  # `ipBindpoint`).
+  predicateNames = [
+    "isBogon"
+    "isDocumentation"
+    "isGlobal"
+    "isLinkLocal"
+    "isLoopback"
+    "isMulticast"
+    "isUnspecified"
+  ];
+
   /*
-    Check whether an address is a loopback address of its family.
+    Classification predicates dispatched to the address's family:
+    `isLoopback`, `isUnspecified`, `isLinkLocal`, `isMulticast`,
+    `isDocumentation`, `isGlobal`, and `isBogon`.
 
     `ip`: ipv4 or ipv6 value.
 
-    Returns a Boolean; throws for any other value.
+    Each returns a Boolean using the family's rules; throws for any other
+    value.
   */
-  isLoopback = ip: dispatch "isLoopback" ipv4.isLoopback ipv6.isLoopback ip;
-
-  /*
-    Check whether an address is the unspecified address of its family.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isUnspecified = ip: dispatch "isUnspecified" ipv4.isUnspecified ipv6.isUnspecified ip;
-
-  /*
-    Check whether an address is link-local in its family.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isLinkLocal = ip: dispatch "isLinkLocal" ipv4.isLinkLocal ipv6.isLinkLocal ip;
-
-  /*
-    Check whether an address is multicast in its family.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isMulticast = ip: dispatch "isMulticast" ipv4.isMulticast ipv6.isMulticast ip;
-
-  /*
-    Check whether an address is reserved for documentation in its family.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isDocumentation = ip: dispatch "isDocumentation" ipv4.isDocumentation ipv6.isDocumentation ip;
-
-  /*
-    Check whether an address is globally reachable, using the family's rules.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isGlobal = ip: dispatch "isGlobal" ipv4.isGlobal ipv6.isGlobal ip;
-
-  /*
-    Check whether an address is a bogon, not globally reachable, using the family's
-    rules.
-
-    `ip`: ipv4 or ipv6 value.
-
-    Returns a Boolean; throws for any other value.
-  */
-  isBogon = ip: dispatch "isBogon" ipv4.isBogon ipv6.isBogon ip;
+  predicates = builtins.listToAttrs (
+    map (name: {
+      inherit name;
+      value = dispatch name ipv4.${name} ipv6.${name};
+    }) predicateNames
+  );
 
   /*
     Format an address as its reverse-DNS name.
@@ -221,7 +187,53 @@ let
 
     Returns an in-addr.arpa or ip6.arpa name; throws for any other value.
   */
-  toArpa = ip: dispatch "toArpa" ipv4.toArpa ipv6.toArpa ip;
+  toArpa = dispatch "toArpa" ipv4.toArpa ipv6.toArpa;
+
+  /*
+    Not public API: address-bearing namespaces (`interfaceAddress`,
+    `ipEndpoint`, `ipBindpoint`) call this to forward the seven
+    classification predicates and `toArpa` through `ip`, and `default.nix`
+    removes it from `libnet` (ADR 0024).
+
+    `typeName`: tag and public namespace name used in argument-kind
+    errors.
+    `nullable`: when true, a null `.address` returns false for the seven
+    classification predicates and throws for `toArpa`.
+  */
+  forwardAddressPredicates =
+    {
+      typeName,
+      nullable ? false,
+    }:
+    let
+      argument = function: errors.expectKind "${typeName}.${function}" typeName;
+      forwardPredicate =
+        name: value:
+        let
+          checked = argument name value;
+          inherit (checked) address;
+        in
+        if nullable && address == null then false else predicates.${name} address;
+      forwardedPredicates = builtins.listToAttrs (
+        map (name: {
+          inherit name;
+          value = forwardPredicate name;
+        }) predicateNames
+      );
+    in
+    forwardedPredicates
+    // {
+      toArpa =
+        value:
+        let
+          checked = argument "toArpa" value;
+          inherit (checked) address;
+        in
+        if nullable && address == null then
+          errors.fail "${typeName}.toArpa" "null address has no reverse-DNS form"
+        else
+          toArpa address;
+    };
 
   # ===== Comparison (lenient cross-family) =====
 
@@ -327,15 +339,8 @@ in
     eq
     fromBytes
     is
-    isBogon
-    isDocumentation
-    isGlobal
     isIpv4
     isIpv6
-    isLinkLocal
-    isLoopback
-    isMulticast
-    isUnspecified
     next
     prev
     sub
@@ -358,8 +363,12 @@ in
     max
     min
     ;
-  # Not public API: the namespaces built on this one call it to report
-  # its failures under their own names, and `default.nix` removes it
-  # from `libnet` (ADR 0024).
-  inherit tryParseDetail;
+  # Not public API: the namespaces built on this one call these to report
+  # parse failures under their own names and forward address predicates
+  # through `ip`; `default.nix` removes both from `libnet` (ADR 0024).
+  inherit
+    forwardAddressPredicates
+    tryParseDetail
+    ;
 }
+// predicates

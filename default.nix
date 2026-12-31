@@ -1,8 +1,13 @@
 let
-  # A namespace's `tryParseDetail`, its parse failure without the
-  # `libnet.<ns>.parse: ` prefix, serves the namespaces built on it and is
-  # not public API (ADR 0024).
-  public = namespace: removeAttrs namespace [ "tryParseDetail" ];
+  # Internal helpers shared between namespaces (`tryParseDetail` for
+  # nested parse errors, `forwardAddressPredicates` on `ip` for
+  # address-bearing wrappers) are not public API (ADR 0024).
+  public =
+    namespace:
+    removeAttrs namespace [
+      "forwardAddressPredicates"
+      "tryParseDetail"
+    ];
 
   core = builtins.mapAttrs (_: public) {
     ipv4 = import ./lib/ipv4.nix;

@@ -92,9 +92,9 @@ let
       checked = urlHostArgument "toString" urlHost;
     in
     if types.isIpv6 checked then
-      "[${ipv6.toString checked}]"
+      "[${ip.toString checked}]"
     else if types.isIpv4 checked then
-      ipv4.toString checked
+      ip.toString checked
     else
       regName.toString checked;
 

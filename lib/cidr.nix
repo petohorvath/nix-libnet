@@ -25,18 +25,15 @@ let
   ipv4 = import ./ipv4.nix;
   ipv6 = import ./ipv6.nix;
 
-  # Callers guarantee `ip` has no host bits for `prefixLength`.
+  # Callers guarantee `addressValue` has no host bits for `prefixLength`.
   mk =
-    ip: prefixLength:
+    addressValue: prefixLength:
     types.mkStrict "cidr" {
-      networkAddress = ip;
+      networkAddress = addressValue;
       prefix = prefixLength;
     };
 
-  isV4 = ip: ip._type == "ipv4";
-  isV6 = ip: ip._type == "ipv6";
-
-  maxPrefix = ip: if isV4 ip then 32 else 128;
+  maxPrefix = addressValue: if types.isIpv4 addressValue then 32 else 128;
 
   # ===== Argument kinds =====
 
@@ -100,7 +97,7 @@ let
   # `prefixLength`.
   zeroHostBits =
     addressValue: prefixLength:
-    if isV4 addressValue then
+    if types.isIpv4 addressValue then
       ipv4.fromInt (builtins.bitAnd (ipv4.toInt addressValue) (netmaskV4Int prefixLength))
     else
       let
@@ -113,15 +110,13 @@ let
   hasHostBits =
     addressValue: prefixLength: !(ip.eq addressValue (zeroHostBits addressValue prefixLength));
 
-  formatAddress = ip: if isV4 ip then ipv4.toString ip else ipv6.toString ip;
-
   # The detail `parse` and `make` report for an address with host bits set.
   hostBitsError =
-    ip: prefixLength:
+    addressValue: prefixLength:
     let
       prefixText = builtins.toString prefixLength;
     in
-    "host bits set in \"${formatAddress ip}/${prefixText}\"; the CIDR is ${formatAddress (zeroHostBits ip prefixLength)}/${prefixText}, and interfaceAddress keeps a host address with its prefix";
+    "host bits set in \"${ip.toString addressValue}/${prefixText}\"; the CIDR is ${ip.toString (zeroHostBits addressValue prefixLength)}/${prefixText}, and interfaceAddress keeps a host address with its prefix";
 
   # ===== Parsing =====
 
@@ -161,7 +156,7 @@ let
     let
       block = cidrArgument "toString" cidr;
     in
-    "${formatAddress block.networkAddress}/${builtins.toString block.prefix}";
+    "${ip.toString block.networkAddress}/${builtins.toString block.prefix}";
 
   /*
     Build a CIDR block from an address and a prefix length.
@@ -227,7 +222,7 @@ let
 
     Returns 4 or 6.
   */
-  version = cidr: if isV4 (cidrArgument "version" cidr).networkAddress then 4 else 6;
+  version = cidr: ip.version (cidrArgument "version" cidr).networkAddress;
 
   /*
     Check whether a CIDR block is IPv4.
@@ -236,7 +231,7 @@ let
 
     Returns a Boolean.
   */
-  isIpv4 = cidr: isV4 (cidrArgument "isIpv4" cidr).networkAddress;
+  isIpv4 = cidr: types.isIpv4 (cidrArgument "isIpv4" cidr).networkAddress;
 
   /*
     Check whether a CIDR block is IPv6.
@@ -245,7 +240,7 @@ let
 
     Returns a Boolean.
   */
-  isIpv6 = cidr: isV6 (cidrArgument "isIpv6" cidr).networkAddress;
+  isIpv6 = cidr: types.isIpv6 (cidrArgument "isIpv6" cidr).networkAddress;
 
   /*
     Structural check for a tagged CIDR block.
@@ -265,7 +260,7 @@ let
       base = block.networkAddress;
       prefixLength = block.prefix;
     in
-    if isV4 base then
+    if types.isIpv4 base then
       ipv4.fromInt (builtins.bitOr (ipv4.toInt base) (hostmaskV4Int prefixLength))
     else
       let
@@ -289,7 +284,7 @@ let
     let
       block = cidrArgument "broadcast" cidr;
     in
-    if isV6 block.networkAddress then
+    if types.isIpv6 block.networkAddress then
       errors.fail "cidr.broadcast" "IPv6 has no broadcast"
     else if block.prefix == 31 then
       errors.fail "cidr.broadcast" "/31 has no broadcast (RFC 3021)"
@@ -319,7 +314,7 @@ let
     let
       block = cidrArgument "netmask" cidr;
     in
-    if isV4 block.networkAddress then
+    if types.isIpv4 block.networkAddress then
       ipv4.fromInt (netmaskV4Int block.prefix)
     else
       ipv6.fromWords (builtins.genList (i: wordMaskIpv6 i block.prefix) 4);
@@ -337,7 +332,7 @@ let
     let
       block = cidrArgument "hostmask" cidr;
     in
-    if isV4 block.networkAddress then
+    if types.isIpv4 block.networkAddress then
       ipv4.fromInt (hostmaskV4Int block.prefix)
     else
       ipv6.fromWords (builtins.genList (i: wordHostmaskIpv6 i block.prefix) 4);
@@ -371,7 +366,7 @@ let
       addressCount = sizeFor function block;
       prefixLength = block.prefix;
     in
-    if isV4 block.networkAddress then
+    if types.isIpv4 block.networkAddress then
       (if prefixLength >= 31 then addressCount else addressCount - 2)
     else
       (if prefixLength >= 127 then addressCount else addressCount - 1);
@@ -392,12 +387,8 @@ let
     block:
     let
       base = block.networkAddress;
-      prefixLength = block.prefix;
     in
-    if isV4 base then
-      (if prefixLength >= 31 then base else ipv4.add 1 base)
-    else
-      (if prefixLength >= 127 then base else ipv6.add 1 base);
+    if block.prefix >= maxPrefix base - 1 then base else ip.next base;
 
   /*
     Find the first usable host address of a CIDR block.
@@ -424,7 +415,7 @@ let
       block = cidrArgument "lastHost" cidr;
       top = topAddressOf block;
     in
-    if isV4 block.networkAddress && block.prefix < 31 then ipv4.sub 1 top else top;
+    if types.isIpv4 block.networkAddress && block.prefix < 31 then ip.prev top else top;
 
   # ===== Enumeration =====
 
@@ -447,30 +438,24 @@ let
       hostBits = maxPrefix block.networkAddress - block.prefix;
       # Read only for blocks below 2^63 addresses, which a Nix int holds.
       addressCount = bits.pow2 hostBits;
-      offsetAddress = if isV4 block.networkAddress then ipv4.add else ipv6.add;
     in
     if hostBits <= 62 && (offset >= addressCount || offset < 0 - addressCount) then
       errors.fail "cidr.addressAt" "index out of range [-${builtins.toString addressCount}, ${builtins.toString addressCount}): ${builtins.toString offset}"
     else if offset < 0 then
       # Counting back from the top address avoids the size, and
       # `offset + 1` cannot overflow, even for -2^63.
-      offsetAddress (offset + 1) (topAddressOf block)
+      ip.add (offset + 1) (topAddressOf block)
     else
-      offsetAddress offset block.networkAddress;
+      ip.add offset block.networkAddress;
 
-  # The `count` consecutive addresses of `block` from `first` up.
-  listFrom =
-    block: first: count:
-    let
-      offsetAddress = if isV4 block.networkAddress then ipv4.add else ipv6.add;
-    in
-    builtins.genList (i: offsetAddress i first) count;
+  # The `count` consecutive addresses from `first` up.
+  listFrom = first: count: builtins.genList (i: ip.add i first) count;
 
   # The usable hosts of `block`, counted on behalf of `function`.
-  listHosts = function: block: listFrom block (firstHostOf block) (hostCountFor function block);
+  listHosts = function: block: listFrom (firstHostOf block) (hostCountFor function block);
 
   # Every address of `block`, counted on behalf of `function`.
-  listAddresses = function: block: listFrom block block.networkAddress (sizeFor function block);
+  listAddresses = function: block: listFrom block.networkAddress (sizeFor function block);
 
   # List a CIDR with `list` on behalf of the public function `function`,
   # throwing above 2^16 addresses and naming its `<function>Unbounded`
@@ -538,17 +523,10 @@ let
 
   # ===== Containment =====
 
-  # Whether same-family address `ip` lies within `block`.
+  # Whether same-family `addressValue` lies within `block`.
   holds =
-    block: ip:
-    let
-      base = block.networkAddress;
-      top = topAddressOf block;
-    in
-    if isV4 ip then
-      ip.value >= base.value && ip.value <= top.value
-    else
-      (ipv6.ge ip base) && (ipv6.le ip top);
+    block: addressValue:
+    ip.ge addressValue block.networkAddress && ip.le addressValue (topAddressOf block);
 
   /*
     Test whether an address falls within a CIDR block. Test a block with
@@ -618,11 +596,11 @@ let
       base = block.networkAddress;
       bitsToShift = maxPrefix base - newPrefix;
       blockAt =
-        if isV4 base then
+        if types.isIpv4 base then
           let
             blockSize = bits.pow2 bitsToShift;
           in
-          i: mk (ipv4.add (i * blockSize) base) newPrefix
+          i: mk (ip.add (i * blockSize) base) newPrefix
         else
           i: mk (address.ipv6.addShifted "cidr.subnets" bitsToShift i base) newPrefix;
     in
@@ -758,8 +736,8 @@ let
     cidrs:
     let
       blocks = map (cidrArgument "summarize") (errors.expectType "cidr.summarize" "list" cidrs);
-      ipv4Cidrs = builtins.filter (block: isV4 block.networkAddress) blocks;
-      ipv6Cidrs = builtins.filter (block: isV6 block.networkAddress) blocks;
+      ipv4Cidrs = builtins.filter (block: types.isIpv4 block.networkAddress) blocks;
+      ipv6Cidrs = builtins.filter (block: types.isIpv6 block.networkAddress) blocks;
     in
     (coalesceOne ipv4Cidrs) ++ (coalesceOne ipv6Cidrs);
 

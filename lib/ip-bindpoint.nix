@@ -40,9 +40,6 @@ let
   ipBindpointArgument =
     function: bindpoint: errors.expectKind "ipBindpoint.${function}" "ipBindpoint" bindpoint;
 
-  isV4 = addressValue: addressValue._type == "ipv4";
-  isV6 = addressValue: addressValue._type == "ipv6";
-
   # ===== Port-field parser =====
 
   # Decimal port number, or null when invalid.
@@ -183,10 +180,10 @@ let
     in
     if address == null then
       ":${portRangeString}"
-    else if isV4 address then
-      "${ipv4.toString address}:${portRangeString}"
+    else if types.isIpv6 address then
+      "[${ip.toString address}]:${portRangeString}"
     else
-      "[${ipv6.toString address}]:${portRangeString}";
+      "${ip.toString address}:${portRangeString}";
 
   /*
     Combine an already-parsed address and port range into a bindpoint.
@@ -227,18 +224,7 @@ let
     let
       inherit (ipBindpointArgument "isWildcard" bindpoint) address;
     in
-    address == null
-    || (isV4 address && address.value == 0)
-    || (
-      isV6 address
-      &&
-        address.words == [
-          0
-          0
-          0
-          0
-        ]
-    );
+    address == null || ip.isUnspecified address;
 
   /*
     Test whether the bindpoint has an IPv4 address.
@@ -247,12 +233,7 @@ let
 
     Returns a Boolean; false for a null address.
   */
-  isIpv4 =
-    bindpoint:
-    let
-      inherit (ipBindpointArgument "isIpv4" bindpoint) address;
-    in
-    address != null && isV4 address;
+  isIpv4 = bindpoint: types.isIpv4 (ipBindpointArgument "isIpv4" bindpoint).address;
 
   /*
     Test whether the bindpoint has an IPv6 address.
@@ -261,12 +242,7 @@ let
 
     Returns a Boolean; false for a null address.
   */
-  isIpv6 =
-    bindpoint:
-    let
-      inherit (ipBindpointArgument "isIpv6" bindpoint) address;
-    in
-    address != null && isV6 address;
+  isIpv6 = bindpoint: types.isIpv6 (ipBindpointArgument "isIpv6" bindpoint).address;
 
   # ===== Forwarded predicates (apply to address) =====
   #
@@ -275,102 +251,10 @@ let
   # consistent with isIpv4/isIpv6. toArpa has no sensible value without
   # an address and throws, matching endpoints/network/netmask.
 
-  forwardToAddress =
-    function: ipv4Function: ipv6Function: bindpoint:
-    let
-      inherit (ipBindpointArgument function bindpoint) address;
-    in
-    if address == null then
-      false
-    else if isV4 address then
-      ipv4Function address
-    else
-      ipv6Function address;
-
-  /*
-    Test whether the bindpoint's address is a loopback address.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isLoopback = forwardToAddress "isLoopback" ipv4.isLoopback ipv6.isLoopback;
-
-  /*
-    Test whether the bindpoint's address is the unspecified address.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isUnspecified = forwardToAddress "isUnspecified" ipv4.isUnspecified ipv6.isUnspecified;
-
-  /*
-    Test whether the bindpoint's address is link-local.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isLinkLocal = forwardToAddress "isLinkLocal" ipv4.isLinkLocal ipv6.isLinkLocal;
-
-  /*
-    Test whether the bindpoint's address is multicast.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isMulticast = forwardToAddress "isMulticast" ipv4.isMulticast ipv6.isMulticast;
-
-  /*
-    Test whether the bindpoint's address is reserved for documentation.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isDocumentation = forwardToAddress "isDocumentation" ipv4.isDocumentation ipv6.isDocumentation;
-
-  /*
-    Test whether the bindpoint's address is globally reachable.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isGlobal = forwardToAddress "isGlobal" ipv4.isGlobal ipv6.isGlobal;
-
-  /*
-    Test whether the bindpoint's address is a bogon (not expected on the
-    public internet).
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns a Boolean; false for a null address.
-  */
-  isBogon = forwardToAddress "isBogon" ipv4.isBogon ipv6.isBogon;
-
-  /*
-    Render the bindpoint's address as a reverse-DNS name; the port range
-    is ignored.
-
-    `bindpoint`: ipBindpoint value.
-
-    Returns an `in-addr.arpa` or `ip6.arpa` name string; throws for a
-    null address.
-  */
-  toArpa =
-    bindpoint:
-    let
-      inherit (ipBindpointArgument "toArpa" bindpoint) address;
-    in
-    if address == null then
-      errors.fail "ipBindpoint.toArpa" "null address has no reverse-DNS form"
-    else if isV4 address then
-      ipv4.toArpa address
-    else
-      ipv6.toArpa address;
+  forwarded = ip.forwardAddressPredicates {
+    typeName = "ipBindpoint";
+    nullable = true;
+  };
 
   # ===== Accessors =====
 
@@ -395,12 +279,7 @@ let
     let
       inherit (ipBindpointArgument "version" bindpoint) address;
     in
-    if address == null then
-      null
-    else if isV4 address then
-      4
-    else
-      6;
+    if address == null then null else ip.version address;
 
   # ===== Expansion =====
 
@@ -508,15 +387,7 @@ let
   eq =
     a: b:
     types.bothHaveTag types.tags.ipBindpoint a b
-    && (
-      a.address == null && b.address == null
-      || (
-        a.address != null
-        && b.address != null
-        && a.address._type == b.address._type
-        && (if isV4 a.address then ipv4.eq a.address b.address else ipv6.eq a.address b.address)
-      )
-    )
+    && (a.address == null && b.address == null || ip.eq a.address b.address)
     && portRange.eq a.portRange b.portRange;
 in
 {
@@ -527,18 +398,10 @@ in
     endpointsUnbounded
     eq
     is
-    isBogon
-    isDocumentation
-    isGlobal
     isIpv4
     isIpv6
-    isLinkLocal
-    isLoopback
-    isMulticast
-    isUnspecified
     isWildcard
     make
-    toArpa
     toString
     version
     ;
@@ -572,3 +435,4 @@ in
   # from `libnet` (ADR 0024).
   inherit tryParseDetail;
 }
+// forwarded
