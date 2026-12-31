@@ -37,18 +37,17 @@ let
     inherit value;
   };
 
-  words = address.words { format = value: builtins.toJSON value.words; };
-  mkWords = words: {
+  mkIpv6 = words: {
     _type = "ipv6";
     inherit words;
   };
-  maxWords = mkWords [
+  maxIpv6 = mkIpv6 [
     4294967295
     4294967295
     4294967295
     4294967295
   ];
-  zeroWords = mkWords [
+  zeroIpv6 = mkIpv6 [
     0
     0
     0
@@ -202,83 +201,230 @@ in
 
   # ===== ipv6 =====
   testIpv6AddFormatsAddress = {
-    expr = address.ipv6.add "ip.next" 1 maxWords;
+    expr = address.ipv6.add "ip.next" 1 maxIpv6;
     expectedError.msg = "^libnet\\.ip\\.next: out of range: ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff \\+ 1$";
   };
   testIpv6SubFormatsAddress = {
-    expr = address.ipv6.sub "ipv6.prev" 1 zeroWords;
+    expr = address.ipv6.sub "ipv6.prev" 1 zeroIpv6;
     expectedError.msg = "^libnet\\.ipv6\\.prev: out of range: :: - 1$";
   };
   testIpv6DiffFormatsAddresses = {
-    expr = address.ipv6.diff "ip.diff" zeroWords maxWords;
+    expr = address.ipv6.diff "ip.diff" zeroIpv6 maxIpv6;
     expectedError.msg = "^libnet\\.ip\\.diff: difference out of the Nix integer range: ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff - ::$";
   };
-
-  # ===== words =====
-  testWordsAddCarriesAcrossWords = {
-    expr =
-      (words.add "ipv6.add" 1 (mkWords [
-        0
-        4294967295
-        4294967295
-        4294967295
-      ])).words;
-    expected = [
+  testIpv6AddCarriesAcrossWords = {
+    expr = address.ipv6.add "ipv6.add" 1 (mkIpv6 [
+      0
+      4294967295
+      4294967295
+      4294967295
+    ]);
+    expected = mkIpv6 [
       1
       0
       0
       0
     ];
   };
-  testWordsAddNegativeBorrowsAcrossWords = {
-    expr =
-      (words.add "ipv6.add" (-1) (mkWords [
-        1
-        0
-        0
-        0
-      ])).words;
-    expected = [
+  testIpv6AddNegativeBorrowsAcrossWords = {
+    expr = address.ipv6.add "ipv6.add" (-1) (mkIpv6 [
+      1
+      0
+      0
+      0
+    ]);
+    expected = mkIpv6 [
       0
       4294967295
       4294967295
       4294967295
     ];
   };
-  testWordsAddPastMax = {
-    expr = words.add "ipv6.next" 1 maxWords;
-    expectedError.msg = "^libnet\\.ipv6\\.next: out of range: ";
-  };
-  testWordsSubBelowZero = {
-    expr = words.sub "ipv6.prev" 1 zeroWords;
-    expectedError.msg = "^libnet\\.ipv6\\.prev: out of range: ";
-  };
-  testWordsSubSmallestInteger = {
-    expr = (words.sub "ipv6.sub" smallestInt zeroWords).words;
-    expected = [
+  testIpv6SubSmallestInteger = {
+    expr = address.ipv6.sub "ipv6.sub" smallestInt zeroIpv6;
+    expected = mkIpv6 [
       0
       0
       2147483648
       0
     ];
   };
-  testWordsDiffSmallestInteger = {
-    expr = words.diff "ipv6.diff" (mkWords [
+  testIpv6DiffSmallestInteger = {
+    expr = address.ipv6.diff "ipv6.diff" (mkIpv6 [
       0
       0
       2147483648
       0
-    ]) zeroWords;
+    ]) zeroIpv6;
     expected = smallestInt;
   };
-  testWordsDiffAboveLargestInteger = {
-    expr = words.diff "ip.diff" zeroWords (mkWords [
+  testIpv6DiffAboveLargestInteger = {
+    expr = address.ipv6.diff "ip.diff" zeroIpv6 (mkIpv6 [
       0
       0
       2147483648
       0
     ]);
-    expectedError.msg = "^libnet\\.ip\\.diff: difference out of the Nix integer range: ";
+    expectedError.msg = "^libnet\\.ip\\.diff: difference out of the Nix integer range: ::8000:0:0:0 - ::$";
+  };
+  testIpv6AddShiftedZeroMultiplier = {
+    expr = address.ipv6.addShifted "cidr.subnets" 128 0 zeroIpv6;
+    expected = zeroIpv6;
+  };
+  testIpv6AddShiftedAcrossWords = {
+    expr = [
+      (address.ipv6.addShifted "cidr.subnets" 0 1 (mkIpv6 [
+        0
+        0
+        0
+        4294967295
+      ]))
+      (address.ipv6.addShifted "cidr.subnets" 64 3 (mkIpv6 [
+        536939960
+        0
+        0
+        0
+      ]))
+      (address.ipv6.addShifted "cidr.subnets" 20 65535 zeroIpv6)
+      (address.ipv6.addShifted "cidr.subnets" 95 3 zeroIpv6)
+      (address.ipv6.addShifted "cidr.subnets" 40 4294967296 zeroIpv6)
+      (address.ipv6.addShifted "cidr.subnets" 65 9223372036854775807 zeroIpv6)
+    ];
+    expected = [
+      (mkIpv6 [
+        0
+        0
+        1
+        0
+      ])
+      (mkIpv6 [
+        536939960
+        3
+        0
+        0
+      ])
+      (mkIpv6 [
+        0
+        0
+        15
+        4293918720
+      ])
+      (mkIpv6 [
+        1
+        2147483648
+        0
+        0
+      ])
+      (mkIpv6 [
+        0
+        256
+        0
+        0
+      ])
+      (mkIpv6 [
+        4294967295
+        4294967294
+        0
+        0
+      ])
+    ];
+  };
+  testIpv6AddShiftedOverflowCarry = {
+    expr = address.ipv6.addShifted "cidr.subnets" 96 1 (mkIpv6 [
+      4294967295
+      0
+      0
+      0
+    ]);
+    expectedError.msg = "^libnet\\.cidr\\.subnets: out of range: ffff:ffff:: \\+ 1 \\* 2\\^96$";
+  };
+  testIpv6AddShiftedOverflowShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" 128 1 zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: out of range: :: \\+ 1 \\* 2\\^128$";
+  };
+  testIpv6AddShiftedOverflowWideMultiplier = {
+    expr = address.ipv6.addShifted "cidr.subnets" 66 9223372036854775807 zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: out of range: :: \\+ 9223372036854775807 \\* 2\\^66$";
+  };
+  testIpv6AddShiftedRejectsNegativeShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" (-1) 1 zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: shift must not be negative: -1$";
+  };
+  testIpv6AddShiftedRejectsNegativeMultiplier = {
+    expr = address.ipv6.addShifted "cidr.subnets" 0 (-1) zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: multiplier must not be negative: -1$";
+  };
+  testIpv6AddShiftedRejectsNonIntShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" 1.0 1 zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected int, got float$";
+  };
+  testIpv6AddShiftedRejectsNonIntMultiplier = {
+    expr = address.ipv6.addShifted "cidr.subnets" 0 "1" zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected int, got string$";
+  };
+  testIpv6AddShiftedRejectsWrongKind = {
+    expr = address.ipv6.addShifted "cidr.subnets" 128 0 (mkIpv4 0);
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected ipv6 value, got ipv4 value$";
+  };
+  testIpv6AddShiftedRejectsWrongKindOnOverflowShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" 128 1 (mkIpv4 0);
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected ipv6 value, got ipv4 value$";
+  };
+  testIpv6SpanOrNullBounds = {
+    expr = [
+      (address.ipv6.spanOrNull "ipRange.size" zeroIpv6 zeroIpv6)
+      (address.ipv6.spanOrNull "ipRange.size"
+        (mkIpv6 [
+          0
+          0
+          0
+          4294967295
+        ])
+        (mkIpv6 [
+          0
+          0
+          1
+          0
+        ])
+      )
+      (address.ipv6.spanOrNull "ipRange.size" zeroIpv6 (mkIpv6 [
+        0
+        0
+        2147483647
+        4294967294
+      ]))
+      (address.ipv6.spanOrNull "ipRange.size" zeroIpv6 (mkIpv6 [
+        0
+        0
+        2147483647
+        4294967295
+      ]))
+      (address.ipv6.spanOrNull "ipRange.size" zeroIpv6 maxIpv6)
+    ];
+    expected = [
+      1
+      2
+      9223372036854775807
+      null
+      null
+    ];
+  };
+  testIpv6SpanOrNullRejectsReversed = {
+    expr = address.ipv6.spanOrNull "ipRange.size" (mkIpv6 [
+      0
+      0
+      0
+      1
+    ]) zeroIpv6;
+    expectedError.msg = "^libnet\\.ipRange\\.size: from > to: ::1-::$";
+  };
+  testIpv6SpanOrNullRejectsWrongKindFrom = {
+    expr = address.ipv6.spanOrNull "ipRange.size" (mkIpv4 0) zeroIpv6;
+    expectedError.msg = "^libnet\\.ipRange\\.size: expected ipv6 value, got ipv4 value$";
+  };
+  testIpv6SpanOrNullRejectsWrongKindTo = {
+    expr = address.ipv6.spanOrNull "ipRange.size" zeroIpv6 (mkIpv4 0);
+    expectedError.msg = "^libnet\\.ipRange\\.size: expected ipv6 value, got ipv4 value$";
   };
 
   # ===== Builders =====
@@ -340,7 +486,7 @@ in
       0
       1
     ];
-    expected = mkWords [
+    expected = mkIpv6 [
       536939960
       0
       0
@@ -367,7 +513,7 @@ in
       0
       1
     ];
-    expected = mkWords [
+    expected = mkIpv6 [
       536939960
       0
       0
@@ -385,7 +531,7 @@ in
       0
       1
     ];
-    expected = mkWords [
+    expected = mkIpv6 [
       536939960
       0
       0
@@ -418,7 +564,7 @@ in
       0
       1
     ];
-    expected = mkWords [
+    expected = mkIpv6 [
       536939960
       0
       0

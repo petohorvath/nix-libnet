@@ -65,149 +65,6 @@ in
     expected = "ffff";
   };
 
-  # ===== hex (unpadded) =====
-  testHexOf0 = {
-    expr = formatting.hex 0;
-    expected = "0";
-  };
-  testHexOf15 = {
-    expr = formatting.hex 15;
-    expected = "f";
-  };
-  testHexOf16 = {
-    expr = formatting.hex 16;
-    expected = "10";
-  };
-  testHexOf255 = {
-    expr = formatting.hex 255;
-    expected = "ff";
-  };
-  testHexOf256 = {
-    expr = formatting.hex 256;
-    expected = "100";
-  };
-  testHex16BitMax = {
-    expr = formatting.hex 65535;
-    expected = "ffff";
-  };
-
-  # ===== longestZeroRun =====
-  # len < 2 is not a qualifying run.
-  testZeroRunEmpty = {
-    expr = formatting.longestZeroRun [ ];
-    expected = {
-      start = -1;
-      len = 0;
-    };
-  };
-  testZeroRunNoZeros = {
-    expr = formatting.longestZeroRun [
-      1
-      2
-      3
-    ];
-    expected = {
-      start = -1;
-      len = 0;
-    };
-  };
-  testZeroRunSingleZero = {
-    expr = formatting.longestZeroRun [
-      1
-      0
-      2
-    ];
-    expected = {
-      start = -1;
-      len = 0;
-    };
-  };
-  testZeroRunTwo = {
-    expr = formatting.longestZeroRun [
-      0
-      0
-    ];
-    expected = {
-      start = 0;
-      len = 2;
-    };
-  };
-  testZeroRunMiddle = {
-    expr = formatting.longestZeroRun [
-      1
-      0
-      0
-      1
-    ];
-    expected = {
-      start = 1;
-      len = 2;
-    };
-  };
-  testZeroRunPrefersLonger = {
-    expr = formatting.longestZeroRun [
-      0
-      0
-      1
-      0
-      0
-      0
-    ];
-    expected = {
-      start = 3;
-      len = 3;
-    };
-  };
-  testZeroRunTieEarliest = {
-    expr = formatting.longestZeroRun [
-      0
-      0
-      1
-      0
-      0
-    ];
-    expected = {
-      start = 0;
-      len = 2;
-    };
-  };
-  testZeroRunLeading = {
-    expr = formatting.longestZeroRun [
-      0
-      0
-      0
-      1
-    ];
-    expected = {
-      start = 0;
-      len = 3;
-    };
-  };
-  testZeroRunTrailing = {
-    expr = formatting.longestZeroRun [
-      1
-      0
-      0
-      0
-    ];
-    expected = {
-      start = 1;
-      len = 3;
-    };
-  };
-  testZeroRunAll = {
-    expr = formatting.longestZeroRun [
-      0
-      0
-      0
-      0
-    ];
-    expected = {
-      start = 0;
-      len = 4;
-    };
-  };
-
   # ===== ipv4 =====
   testIpv4DottedQuad = {
     expr = formatting.ipv4 3221225985;
@@ -243,6 +100,24 @@ in
     ];
     expected = "::";
   };
+  testIpv6DropsLeadingZerosInGroups = {
+    expr = formatting.ipv6 [
+      983056
+      16711936
+      4294901760
+      65538
+    ];
+    expected = "f:10:ff:100:ffff:0:1:2";
+  };
+  testIpv6NoZeros = {
+    expr = formatting.ipv6 [
+      65538
+      196612
+      327686
+      458760
+    ];
+    expected = "1:2:3:4:5:6:7:8";
+  };
   # A single zero group is not compressed (RFC 5952 section 4.2.2).
   testIpv6SingleZeroGroup = {
     expr = formatting.ipv6 [
@@ -252,6 +127,43 @@ in
       65537
     ];
     expected = "2001:db8:0:1:1:1:1:1";
+  };
+  testIpv6PrefersLongerZeroRun = {
+    expr = formatting.ipv6 [
+      0
+      65536
+      0
+      65537
+    ];
+    expected = "0:0:1::1:1";
+  };
+  # Equal-length runs compress the first (RFC 5952 section 4.2.3).
+  testIpv6TieCompressesFirstRun = {
+    expr = formatting.ipv6 [
+      0
+      65536
+      1
+      65537
+    ];
+    expected = "::1:0:0:1:1:1";
+  };
+  testIpv6LeadingZeroRun = {
+    expr = formatting.ipv6 [
+      0
+      1
+      65537
+      65537
+    ];
+    expected = "::1:1:1:1:1";
+  };
+  testIpv6TrailingZeroRun = {
+    expr = formatting.ipv6 [
+      65537
+      65537
+      65536
+      0
+    ];
+    expected = "1:1:1:1:1::";
   };
   testIpv6Ipv4Mapped = {
     expr = formatting.ipv6 [

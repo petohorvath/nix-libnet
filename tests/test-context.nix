@@ -12,7 +12,6 @@
     address = import ../lib/internal/address.nix;
     bits = import ../lib/internal/bits.nix;
     boundedInt = import ../lib/internal/bounded-int.nix;
-    carry = import ../lib/internal/carry.nix;
     comparison = import ../lib/internal/comparison.nix;
     dnsLabel = import ../lib/internal/dns-label.nix;
     errors = import ../lib/internal/errors.nix;
