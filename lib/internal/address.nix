@@ -148,26 +148,26 @@ let
       low32 = builtins.bitAnd count bits.mask32;
       high32 = bits.shr 32 count;
       lowMask = bits.mask (32 - bitOffset);
-      part0 = if bitOffset == 0 then low32 else bits.shl bitOffset (builtins.bitAnd low32 lowMask);
-      part1 =
+      lowWord = if bitOffset == 0 then low32 else bits.shl bitOffset (builtins.bitAnd low32 lowMask);
+      midWord =
         if bitOffset == 0 then
           high32
         else
           bits.shl bitOffset (builtins.bitAnd high32 lowMask) + bits.shr (32 - bitOffset) low32;
-      part2 = if bitOffset == 0 then 0 else bits.shr (32 - bitOffset) high32;
+      highWord = if bitOffset == 0 then 0 else bits.shr (32 - bitOffset) high32;
       baseWord = 3 - wordShift;
       wordAt =
         index:
         if index == baseWord then
-          part0
+          lowWord
         else if index == baseWord - 1 then
-          part1
+          midWord
         else if index == baseWord - 2 then
-          part2
+          highWord
         else
           0;
     in
-    if bitShift >= 128 || (part1 > 0 && baseWord < 1) || (part2 > 0 && baseWord < 2) then
+    if bitShift >= 128 || (midWord > 0 && baseWord < 1) || (highWord > 0 && baseWord < 2) then
       null
     else
       [
@@ -286,13 +286,16 @@ let
           errors.fail caller "shift must not be negative: ${builtins.toString bitShift}"
         else if count < 0 then
           errors.fail caller "multiplier must not be negative: ${builtins.toString count}"
-        else if count == 0 then
-          builtins.seq addressWords (mk addressWords)
-        else if offset == null || result.carry != 0 then
-          outOfRange null caller
-            "${format address} + ${builtins.toString count} * 2^${builtins.toString bitShift}"
         else
-          mk result.words;
+          builtins.seq addressWords (
+            if count == 0 then
+              mk addressWords
+            else if offset == null || result.carry != 0 then
+              outOfRange null caller
+                "${formatting.ipv6 addressWords} + ${builtins.toString count} * 2^${builtins.toString bitShift}"
+            else
+              mk result.words
+          );
 
       # `b - a` as an integer. A magnitude below 2^63 fits either way,
       # and exactly 2^63 fits only as the negative -2^63.

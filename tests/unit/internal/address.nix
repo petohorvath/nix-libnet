@@ -354,8 +354,20 @@ in
     expr = address.ipv6.addShifted "cidr.subnets" 0 (-1) zeroIpv6;
     expectedError.msg = "^libnet\\.cidr\\.subnets: multiplier must not be negative: -1$";
   };
+  testIpv6AddShiftedRejectsNonIntShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" 1.0 1 zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected int, got float$";
+  };
+  testIpv6AddShiftedRejectsNonIntMultiplier = {
+    expr = address.ipv6.addShifted "cidr.subnets" 0 "1" zeroIpv6;
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected int, got string$";
+  };
   testIpv6AddShiftedRejectsWrongKind = {
     expr = address.ipv6.addShifted "cidr.subnets" 128 0 (mkIpv4 0);
+    expectedError.msg = "^libnet\\.cidr\\.subnets: expected ipv6 value, got ipv4 value$";
+  };
+  testIpv6AddShiftedRejectsWrongKindOnOverflowShift = {
+    expr = address.ipv6.addShifted "cidr.subnets" 128 1 (mkIpv4 0);
     expectedError.msg = "^libnet\\.cidr\\.subnets: expected ipv6 value, got ipv4 value$";
   };
   testIpv6SpanOrNullBounds = {
@@ -406,7 +418,11 @@ in
     ]) zeroIpv6;
     expectedError.msg = "^libnet\\.ipRange\\.size: from > to: ::1-::$";
   };
-  testIpv6SpanOrNullRejectsWrongKind = {
+  testIpv6SpanOrNullRejectsWrongKindFrom = {
+    expr = address.ipv6.spanOrNull "ipRange.size" (mkIpv4 0) zeroIpv6;
+    expectedError.msg = "^libnet\\.ipRange\\.size: expected ipv6 value, got ipv4 value$";
+  };
+  testIpv6SpanOrNullRejectsWrongKindTo = {
     expr = address.ipv6.spanOrNull "ipRange.size" zeroIpv6 (mkIpv4 0);
     expectedError.msg = "^libnet\\.ipRange\\.size: expected ipv6 value, got ipv4 value$";
   };

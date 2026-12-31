@@ -96,20 +96,22 @@ let
 
   wordHostmaskIpv6 = i: prefixLength: bits.mask32 - (wordMaskIpv6 i prefixLength);
 
-  # The network address of the block that `ip` falls in at `prefixLength`.
+  # The network address of the block that `addressValue` falls in at
+  # `prefixLength`.
   zeroHostBits =
-    ip: prefixLength:
-    if isV4 ip then
-      ipv4.fromInt (builtins.bitAnd ip.value (netmaskV4Int prefixLength))
+    addressValue: prefixLength:
+    if isV4 addressValue then
+      ipv4.fromInt (builtins.bitAnd (ipv4.toInt addressValue) (netmaskV4Int prefixLength))
     else
       let
-        words = ipv6.toWords ip;
+        words = ipv6.toWords addressValue;
       in
       ipv6.fromWords (
         builtins.genList (i: builtins.bitAnd (builtins.elemAt words i) (wordMaskIpv6 i prefixLength)) 4
       );
 
-  hasHostBits = target: prefixLength: !(ip.eq target (zeroHostBits target prefixLength));
+  hasHostBits =
+    addressValue: prefixLength: !(ip.eq addressValue (zeroHostBits addressValue prefixLength));
 
   formatAddress = ip: if isV4 ip then ipv4.toString ip else ipv6.toString ip;
 
@@ -264,7 +266,7 @@ let
       prefixLength = block.prefix;
     in
     if isV4 base then
-      ipv4.fromInt (builtins.bitOr base.value (hostmaskV4Int prefixLength))
+      ipv4.fromInt (builtins.bitOr (ipv4.toInt base) (hostmaskV4Int prefixLength))
     else
       let
         words = ipv6.toWords base;

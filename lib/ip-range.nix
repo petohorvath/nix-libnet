@@ -42,13 +42,13 @@ let
     address: a: b:
     (compareFor address) a b <= 0;
 
-  # Whether `target` is the highest address of its family.
+  # Whether `addressValue` is the highest address of its family.
   isTopAddress =
-    target:
-    if isV4 target then
-      target.value == bits.mask32
+    addressValue:
+    if isV4 addressValue then
+      ipv4.toInt addressValue == bits.mask32
     else
-      ipv6.toWords target == [
+      ipv6.toWords addressValue == [
         bits.mask32
         bits.mask32
         bits.mask32
@@ -241,7 +241,7 @@ let
   sizeOrNull =
     function: range:
     if isV4 range.from then
-      range.to.value - range.from.value + 1
+      ipv4.diff range.from range.to + 1
     else
       address.ipv6.spanOrNull "ipRange.${function}" range.from range.to;
 
