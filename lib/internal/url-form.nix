@@ -287,10 +287,12 @@ let
           else
             mk canonicalScheme checked
         else
-          mk canonicalScheme (
-            errors.expect caller networkTargetDescription (
-              value: target.is value && !(types.isUnixSocket value)
-            ) targetValue
+          builtins.seq canonicalScheme (
+            mk canonicalScheme (
+              errors.expect caller networkTargetDescription (
+                value: target.is value && !(types.isUnixSocket value)
+              ) targetValue
+            )
           );
 
       ordering = core.comparisonSuite (

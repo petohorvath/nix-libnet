@@ -262,10 +262,12 @@ let
       fragmentValue = optionalString (checked.fragment or null);
       componentDetail = componentError pathValue queryValue fragmentValue;
     in
-    if componentDetail != null then
-      errors.fail caller componentDetail
-    else
-      mk canonicalScheme authorityValue pathValue queryValue fragmentValue;
+    builtins.seq canonicalScheme (
+      if componentDetail != null then
+        errors.fail caller componentDetail
+      else
+        mk canonicalScheme authorityValue pathValue queryValue fragmentValue
+    );
 
   # ===== Accessors =====
 

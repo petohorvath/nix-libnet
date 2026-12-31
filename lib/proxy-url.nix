@@ -139,10 +139,12 @@ let
       canonicalScheme = form.resolveScheme caller schemeName;
       checked = errors.expectKind caller "authority" authorityValue;
     in
-    if checked.port == null then
-      errors.fail caller "a proxy URL requires an explicit port"
-    else
-      mk canonicalScheme checked;
+    builtins.seq canonicalScheme (
+      if checked.port == null then
+        errors.fail caller "a proxy URL requires an explicit port"
+      else
+        mk canonicalScheme checked
+    );
 
   # ===== Comparison =====
 
