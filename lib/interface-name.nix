@@ -104,7 +104,7 @@ let
 
     Returns true when `value` is tagged `_type = "interfaceName"`.
   */
-  is = value: types.isInterfaceName value;
+  is = value: types.hasTag "interfaceName" value;
 
   # ===== Comparison =====
   #
@@ -118,7 +118,7 @@ let
 
     Returns true when both have the same type tag and name.
   */
-  eq = a: b: types.bothHaveTag types.tags.interfaceName a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "interfaceName" a b && a.value == b.value;
 
   ordering = comparison.suite (
     function: a: b:

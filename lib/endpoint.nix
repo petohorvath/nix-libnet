@@ -28,13 +28,12 @@
 let
   comparison = import ./internal/comparison.nix;
   errors = import ./internal/errors.nix;
-  types = import ./internal/types.nix;
   parsing = import ./internal/parse.nix;
   ipEndpoint = import ./ip-endpoint.nix;
   dnsEndpoint = import ./dns-endpoint.nix;
   unixSocket = import ./unix-socket.nix;
 
-  isMember = value: types.isIpEndpoint value || types.isDnsEndpoint value || types.isUnixSocket value;
+  isMember = value: ipEndpoint.is value || dnsEndpoint.is value || unixSocket.is value;
 
   # Check the endpoint argument of `function`, throwing for a value of
   # any other kind.
@@ -101,9 +100,9 @@ let
     let
       checked = endpointArgument "toString" endpoint;
     in
-    if types.isIpEndpoint checked then
+    if ipEndpoint.is checked then
       ipEndpoint.toString checked
-    else if types.isDnsEndpoint checked then
+    else if dnsEndpoint.is checked then
       dnsEndpoint.toString checked
     else
       unixSocket.toString checked;
@@ -126,7 +125,7 @@ let
 
     Returns a Boolean.
   */
-  isIpEndpoint = value: types.isIpEndpoint value;
+  isIpEndpoint = value: ipEndpoint.is value;
 
   /*
     Test whether a value is a dnsEndpoint.
@@ -135,7 +134,7 @@ let
 
     Returns a Boolean.
   */
-  isDnsEndpoint = value: types.isDnsEndpoint value;
+  isDnsEndpoint = value: dnsEndpoint.is value;
 
   /*
     Test whether a value is a unixSocket.
@@ -144,7 +143,7 @@ let
 
     Returns a Boolean.
   */
-  isUnixSocket = value: types.isUnixSocket value;
+  isUnixSocket = value: unixSocket.is value;
 
   # ===== Comparison =====
   #
@@ -154,9 +153,9 @@ let
 
   rank =
     value:
-    if types.isIpEndpoint value then
+    if ipEndpoint.is value then
       0
-    else if types.isDnsEndpoint value then
+    else if dnsEndpoint.is value then
       1
     else
       2;
@@ -165,9 +164,9 @@ let
     function: a: b:
     comparison.byRank rank (
       left: right:
-      if types.isIpEndpoint left then
+      if ipEndpoint.is left then
         ipEndpoint.compare left right
-      else if types.isDnsEndpoint left then
+      else if dnsEndpoint.is left then
         dnsEndpoint.compare left right
       else
         unixSocket.compare left right
@@ -184,11 +183,11 @@ let
   */
   eq =
     a: b:
-    if types.isIpEndpoint a && types.isIpEndpoint b then
+    if ipEndpoint.is a && ipEndpoint.is b then
       ipEndpoint.eq a b
-    else if types.isDnsEndpoint a && types.isDnsEndpoint b then
+    else if dnsEndpoint.is a && dnsEndpoint.is b then
       dnsEndpoint.eq a b
-    else if types.isUnixSocket a && types.isUnixSocket b then
+    else if unixSocket.is a && unixSocket.is b then
       unixSocket.eq a b
     else
       false;

@@ -76,7 +76,7 @@ let
     Returns true for an attrset tagged `_type = "transport"`, false
     otherwise; other fields are not checked.
   */
-  is = value: types.isTransport value;
+  is = value: types.hasTag "transport" value;
 
   /*
     Check whether a transport is TCP.
@@ -117,7 +117,7 @@ let
 
     Returns true when both carry the same type tag and protocol.
   */
-  eq = a: b: types.bothHaveTag types.tags.transport a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "transport" a b && a.value == b.value;
 
   ordering = comparison.suite (
     function: a: b:

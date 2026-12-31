@@ -157,7 +157,7 @@ let
 
     Returns true when `value` is tagged `_type = "ipRange"`.
   */
-  is = value: types.isIpRange value;
+  is = value: types.hasTag "ipRange" value;
 
   /*
     Check whether a range holds IPv4 addresses.
@@ -498,7 +498,7 @@ let
     Returns true when both have the same type tag, family, `from`, and
     `to`.
   */
-  eq = a: b: types.bothHaveTag types.tags.ipRange a b && ip.eq a.from b.from && ip.eq a.to b.to;
+  eq = a: b: types.bothHaveTag "ipRange" a b && ip.eq a.from b.from && ip.eq a.to b.to;
 in
 {
   inherit

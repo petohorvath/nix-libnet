@@ -248,7 +248,7 @@ let
 
     Returns true only for mac values.
   */
-  is = value: types.isMac value;
+  is = value: types.hasTag "mac" value;
 
   # Test the bits `mask` of the first octet for `function`.
   firstOctetBits =
@@ -509,7 +509,7 @@ let
 
     Returns true when both carry the same tag and integer value.
   */
-  eq = a: b: types.bothHaveTag types.tags.mac a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "mac" a b && a.value == b.value;
 
   # ===== Constants =====
 

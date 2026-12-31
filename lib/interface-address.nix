@@ -164,7 +164,7 @@ let
 
     Returns true when `value` is tagged `_type = "interfaceAddress"`.
   */
-  is = value: types.isInterfaceAddress value;
+  is = value: types.hasTag "interfaceAddress" value;
 
   /*
     Check whether an interface address holds an IPv4 address.
@@ -290,10 +290,7 @@ let
     Returns true when the type tag, family, address, and prefix match.
   */
   eq =
-    a: b:
-    types.bothHaveTag types.tags.interfaceAddress a b
-    && a.prefix == b.prefix
-    && ip.eq a.address b.address;
+    a: b: types.bothHaveTag "interfaceAddress" a b && a.prefix == b.prefix && ip.eq a.address b.address;
 
   order =
     a: b:

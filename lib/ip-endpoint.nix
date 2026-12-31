@@ -109,7 +109,7 @@ let
 
     Returns a Boolean.
   */
-  is = value: types.isIpEndpoint value;
+  is = value: types.hasTag "ipEndpoint" value;
 
   /*
     Test whether the endpoint's address is IPv4.
@@ -186,9 +186,7 @@ let
 
     Returns a Boolean; false across types or address families.
   */
-  eq =
-    a: b:
-    types.bothHaveTag types.tags.ipEndpoint a b && ip.eq a.address b.address && port.eq a.port b.port;
+  eq = a: b: types.bothHaveTag "ipEndpoint" a b && ip.eq a.address b.address && port.eq a.port b.port;
 in
 {
   inherit

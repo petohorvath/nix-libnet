@@ -76,7 +76,7 @@ let
 
     Returns true when `value` carries the `hostname` tag.
   */
-  is = value: types.isHostname value;
+  is = value: types.hasTag "hostname" value;
 
   # ===== Comparison =====
 
@@ -88,7 +88,7 @@ let
     Returns true when both are hostnames with the same text; false for
     values of different types.
   */
-  eq = a: b: types.bothHaveTag types.tags.hostname a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "hostname" a b && a.value == b.value;
 
   # Byte-wise on the lowercase text.
   ordering = comparison.suite (

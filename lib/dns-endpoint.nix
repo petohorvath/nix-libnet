@@ -115,7 +115,7 @@ let
 
     Returns a Boolean.
   */
-  is = value: types.isDnsEndpoint value;
+  is = value: types.hasTag "dnsEndpoint" value;
 
   /*
     Test whether the endpoint's name is a single-label hostname.
@@ -124,7 +124,7 @@ let
 
     Returns a Boolean.
   */
-  isHostname = endpoint: types.isHostname (dnsEndpointArgument "isHostname" endpoint).name;
+  isHostname = endpoint: types.hasTag "hostname" (dnsEndpointArgument "isHostname" endpoint).name;
 
   /*
     Test whether the endpoint's name is a multi-label domain.
@@ -133,7 +133,7 @@ let
 
     Returns a Boolean.
   */
-  isDomain = endpoint: types.isDomain (dnsEndpointArgument "isDomain" endpoint).name;
+  isDomain = endpoint: types.hasTag "domain" (dnsEndpointArgument "isDomain" endpoint).name;
 
   # ===== Accessors =====
 
@@ -171,9 +171,7 @@ let
 
     Returns a Boolean; false across types.
   */
-  eq =
-    a: b:
-    types.bothHaveTag types.tags.dnsEndpoint a b && dnsName.eq a.name b.name && port.eq a.port b.port;
+  eq = a: b: types.bothHaveTag "dnsEndpoint" a b && dnsName.eq a.name b.name && port.eq a.port b.port;
 in
 {
   inherit

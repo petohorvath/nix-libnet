@@ -14,47 +14,11 @@
     (libnet.withLib pkgs.lib).types.mac.mk "02-00-00-00-00-0A"
     => "02:00:00:00:00:0a"
 */
-{ lib }:
+{ core, lib }:
 let
   errors = import ./internal/errors.nix;
   parsing = import ./internal/parse.nix;
   internalTypes = import ./internal/types.nix;
-
-  # The namespaces the types parse with, keyed by namespace name.
-  namespaces = {
-    ipv4 = import ./ipv4.nix;
-    ipv6 = import ./ipv6.nix;
-    ip = import ./ip.nix;
-    mac = import ./mac.nix;
-    cidr = import ./cidr.nix;
-    portRange = import ./port-range.nix;
-    ipEndpoint = import ./ip-endpoint.nix;
-    dnsEndpoint = import ./dns-endpoint.nix;
-    endpoint = import ./endpoint.nix;
-    unixSocket = import ./unix-socket.nix;
-    socketUrl = import ./socket-url.nix;
-    bindUrl = import ./bind-url.nix;
-    secureSocketUrl = import ./secure-socket-url.nix;
-    url = import ./url.nix;
-    urlHost = import ./url-host.nix;
-    regName = import ./reg-name.nix;
-    authority = import ./authority.nix;
-    proxyUrl = import ./proxy-url.nix;
-    ipBindpoint = import ./ip-bindpoint.nix;
-    bindpoint = import ./bindpoint.nix;
-    ipRange = import ./ip-range.nix;
-    interfaceAddress = import ./interface-address.nix;
-    interfaceName = import ./interface-name.nix;
-    port = import ./port.nix;
-    transport = import ./transport.nix;
-    hostname = import ./hostname.nix;
-    domain = import ./domain.nix;
-    dnsName = import ./dns-name.nix;
-    host = import ./host.nix;
-    vlanId = import ./vlan-id.nix;
-    mtu = import ./mtu.nix;
-    icmpType = import ./icmp-type.nix;
-  };
 
   /*
     Give an option type the identity of a libnet type: its name, its
@@ -92,7 +56,7 @@ let
     name. It wraps `tryParse` rather than `tryParseDetail` so that the
     empty and non-string inputs keep their shared wording.
 
-    `namespaceName`: a key of `namespaces`, such as `ipv4`.
+    `namespaceName`: a key of `core`, such as `ipv4`.
     `input`: candidate string.
 
     Returns a tryResult.
@@ -100,7 +64,7 @@ let
   detailParser =
     namespaceName: input:
     let
-      result = namespaces.${namespaceName}.tryParse input;
+      result = core.${namespaceName}.tryParse input;
       prefix = errors.message "${namespaceName}.parse" "";
     in
     if result.success then result else result // { error = parsing.stripPrefix prefix result.error; };
@@ -110,7 +74,7 @@ let
     of the other family.
 
     `kind`: what the namespace reads, such as `CIDR`.
-    `namespaceName`: a key of `namespaces` whose values have `version`,
+    `namespaceName`: a key of `core` whose values have `version`,
     such as `cidr`.
     `version`: the accepted family, `4` or `6`.
     `input`: candidate string.
@@ -129,7 +93,7 @@ let
       family = v: "IPv${toString v}";
       other = if version == 4 then 6 else 4;
     in
-    if !result.success || namespaces.${namespaceName}.version result.value == version then
+    if !result.success || core.${namespaceName}.version result.value == version then
       result
     else
       internalTypes.tryErr "\"${input}\" is an ${family other} ${kind}, not an ${family version} ${kind}";
@@ -143,7 +107,7 @@ let
     `typeName`: option type name, also used in `mk` error messages.
     `description`: article-less noun phrase for generated option
     documentation.
-    `namespaceName`: the key of `namespaces` that parses and prints the
+    `namespaceName`: the key of `core` that parses and prints the
     value; defaults to `typeName`.
     `family`: `{ kind, version }` to accept one address family only,
     through `restrictFamily`, or `null` to accept every value of the
@@ -152,8 +116,8 @@ let
     Returns a nixpkgs option type extended with `mk`.
   */
   mkStringType =
+    typeName:
     {
-      typeName,
       description,
       namespaceName ? typeName,
       family ? null,
@@ -165,7 +129,7 @@ let
         else
           restrictFamily (family // { inherit namespaceName; });
       # Only called on a definition that `check` has accepted.
-      canonicalText = input: namespaces.${namespaceName}.toString (parser input).value;
+      canonicalText = input: core.${namespaceName}.toString (parser input).value;
     in
     withIdentity { inherit typeName description; } (
       lib.types.mkOptionType {
@@ -207,7 +171,7 @@ let
             result = parser (errors.expectType caller "string" input);
           in
           if result.success then
-            namespaces.${namespaceName}.toString result.value
+            core.${namespaceName}.toString result.value
           else
             errors.fail caller result.error;
       }
@@ -219,19 +183,15 @@ let
     both forms with the same `isValid` the core parsers use.
 
     `typeName`: option type name, used in `mk` error messages, and the
-    key of its bounded-integer namespace in `namespaces`, such as
-    `vlanId`.
+    key of its bounded-integer namespace in `core`, such as `vlanId`.
     `label`: what the integer is, such as `VLAN ID`, for the description.
 
     Returns a nixpkgs option type extended with `mk`.
   */
   mkIntType =
-    {
-      typeName,
-      label,
-    }:
+    typeName: label:
     let
-      scalar = namespaces.${typeName};
+      scalar = core.${typeName};
       # An integer is valid when its decimal text is, so text and
       # integer definitions share one validator.
       isValidInt = value: builtins.isInt value && scalar.isValid (toString value);
@@ -279,244 +239,76 @@ let
         }
       );
 
-  ipv4Type = mkStringType {
-    typeName = "ipv4";
-    description = "IPv4 address (dotted-quad)";
-  };
-
-  ipv6Type = mkStringType {
-    typeName = "ipv6";
-    description = "IPv6 address";
-  };
-
-  ipType = mkStringType {
-    typeName = "ip";
-    description = "IP address (IPv4 or IPv6)";
-  };
-
-  macType = mkStringType {
-    typeName = "mac";
-    description = "MAC address (EUI-48, colon/hyphen/dot/bare)";
-  };
-
-  cidrType = mkStringType {
-    typeName = "cidr";
-    description = "CIDR block (address/prefix, host bits zero)";
-  };
-
-  ipv4CidrType = mkStringType {
-    typeName = "ipv4Cidr";
-    namespaceName = "cidr";
-    description = "IPv4 CIDR block";
-    family = {
-      kind = "CIDR";
-      version = 4;
+  stringTypes = {
+    ipv4.description = "IPv4 address (dotted-quad)";
+    ipv6.description = "IPv6 address";
+    ip.description = "IP address (IPv4 or IPv6)";
+    mac.description = "MAC address (EUI-48, colon/hyphen/dot/bare)";
+    cidr.description = "CIDR block (address/prefix, host bits zero)";
+    ipv4Cidr = {
+      namespaceName = "cidr";
+      description = "IPv4 CIDR block";
+      family = {
+        kind = "CIDR";
+        version = 4;
+      };
     };
-  };
-
-  ipv6CidrType = mkStringType {
-    typeName = "ipv6Cidr";
-    namespaceName = "cidr";
-    description = "IPv6 CIDR block";
-    family = {
-      kind = "CIDR";
-      version = 6;
+    ipv6Cidr = {
+      namespaceName = "cidr";
+      description = "IPv6 CIDR block";
+      family = {
+        kind = "CIDR";
+        version = 6;
+      };
     };
-  };
-
-  portRangeType = mkStringType {
-    typeName = "portRange";
-    description = "port range (80 or 5500-6000)";
-  };
-
-  ipEndpointType = mkStringType {
-    typeName = "ipEndpoint";
-    description = "IP endpoint (addr:port or [ipv6]:port)";
-  };
-
-  dnsEndpointType = mkStringType {
-    typeName = "dnsEndpoint";
-    description = "DNS-name endpoint (name:port; not an IP literal)";
-  };
-
-  endpointType = mkStringType {
-    typeName = "endpoint";
-    description = "endpoint (IP or DNS name with port, or Unix socket)";
-  };
-
-  unixSocketType = mkStringType {
-    typeName = "unixSocket";
-    description = "Unix domain socket (absolute path or @abstract name)";
-  };
-
-  socketUrlType = mkStringType {
-    typeName = "socketUrl";
-    description = "socket URL (<scheme>://<endpoint>; scheme tcp/udp/sctp/unix)";
-  };
-
-  bindUrlType = mkStringType {
-    typeName = "bindUrl";
-    description = "bind URL (<scheme>://<bindpoint>; scheme tcp/udp/sctp/unix)";
-  };
-
-  secureSocketUrlType = mkStringType {
-    typeName = "secureSocketUrl";
-    description = "TLS-secured socket URL (<scheme>://<endpoint>; scheme tls/ssl/dtls/quic)";
-  };
-
-  urlType = mkStringType {
-    typeName = "url";
-    description = "URL (<scheme>://<host>[:port][/path][?query][#fragment])";
-  };
-
-  urlHostType = mkStringType {
-    typeName = "urlHost";
-    description = "URL-authority host (RFC 3986 IP-literal or reg-name; looser than host)";
-  };
-
-  regNameType = mkStringType {
-    typeName = "regName";
-    description = "RFC 3986 registered name (a URL host that is not an IP literal)";
-  };
-
-  authorityType = mkStringType {
-    typeName = "authority";
-    description = "URL authority ([userinfo@]host[:port])";
-  };
-
-  proxyUrlType = mkStringType {
-    typeName = "proxyUrl";
-    description = "proxy URL (<scheme>://[user@]host:port; http/https/socks4/4a/5/5h)";
-  };
-
-  ipBindpointType = mkStringType {
-    typeName = "ipBindpoint";
-    description = "IP bind target ([addr]:port[-end])";
-  };
-
-  bindpointType = mkStringType {
-    typeName = "bindpoint";
-    description = "bind target (IP [addr]:port[-end] or Unix socket path)";
-  };
-
-  ipRangeType = mkStringType {
-    typeName = "ipRange";
-    description = "IP address range (from-to)";
-  };
-
-  interfaceAddressType = mkStringType {
-    typeName = "interfaceAddress";
-    description = "interface address (address/prefix)";
-  };
-
-  ipv4InterfaceAddressType = mkStringType {
-    typeName = "ipv4InterfaceAddress";
-    namespaceName = "interfaceAddress";
-    description = "IPv4 interface address";
-    family = {
-      kind = "interface address";
-      version = 4;
+    portRange.description = "port range (80 or 5500-6000)";
+    ipEndpoint.description = "IP endpoint (addr:port or [ipv6]:port)";
+    dnsEndpoint.description = "DNS-name endpoint (name:port; not an IP literal)";
+    endpoint.description = "endpoint (IP or DNS name with port, or Unix socket)";
+    unixSocket.description = "Unix domain socket (absolute path or @abstract name)";
+    socketUrl.description = "socket URL (<scheme>://<endpoint>; scheme tcp/udp/sctp/unix)";
+    bindUrl.description = "bind URL (<scheme>://<bindpoint>; scheme tcp/udp/sctp/unix)";
+    secureSocketUrl.description = "TLS-secured socket URL (<scheme>://<endpoint>; scheme tls/ssl/dtls/quic)";
+    url.description = "URL (<scheme>://<host>[:port][/path][?query][#fragment])";
+    urlHost.description = "URL-authority host (RFC 3986 IP-literal or reg-name; looser than host)";
+    regName.description = "RFC 3986 registered name (a URL host that is not an IP literal)";
+    authority.description = "URL authority ([userinfo@]host[:port])";
+    proxyUrl.description = "proxy URL (<scheme>://[user@]host:port; http/https/socks4/4a/5/5h)";
+    ipBindpoint.description = "IP bind target ([addr]:port[-end])";
+    bindpoint.description = "bind target (IP [addr]:port[-end] or Unix socket path)";
+    ipRange.description = "IP address range (from-to)";
+    interfaceAddress.description = "interface address (address/prefix)";
+    ipv4InterfaceAddress = {
+      namespaceName = "interfaceAddress";
+      description = "IPv4 interface address";
+      family = {
+        kind = "interface address";
+        version = 4;
+      };
     };
-  };
-
-  ipv6InterfaceAddressType = mkStringType {
-    typeName = "ipv6InterfaceAddress";
-    namespaceName = "interfaceAddress";
-    description = "IPv6 interface address";
-    family = {
-      kind = "interface address";
-      version = 6;
+    ipv6InterfaceAddress = {
+      namespaceName = "interfaceAddress";
+      description = "IPv6 interface address";
+      family = {
+        kind = "interface address";
+        version = 6;
+      };
     };
+    interfaceName.description = "Linux interface name (ifname; kernel dev_valid_name parity)";
+    transport.description = "transport protocol (tcp, udp, sctp)";
+    hostname.description = "RFC 1123 hostname (single label, 1–63 chars)";
+    domain.description = "DNS domain name (>=2 labels, RFC 1123 syntax, total <=253 chars)";
+    dnsName.description = "DNS name (hostname or domain; not an IP literal)";
+    host.description = "host (IP address, hostname or domain)";
   };
 
-  interfaceNameType = mkStringType {
-    typeName = "interfaceName";
-    description = "Linux interface name (ifname; kernel dev_valid_name parity)";
+  intTypes = {
+    port = "port";
+    vlanId = "VLAN ID";
+    mtu = "MTU";
+    icmpType = "ICMP type";
   };
-
-  transportType = mkStringType {
-    typeName = "transport";
-    description = "transport protocol (tcp, udp, sctp)";
-  };
-
-  hostnameType = mkStringType {
-    typeName = "hostname";
-    description = "RFC 1123 hostname (single label, 1–63 chars)";
-  };
-
-  domainType = mkStringType {
-    typeName = "domain";
-    description = "DNS domain name (>=2 labels, RFC 1123 syntax, total <=253 chars)";
-  };
-
-  dnsNameType = mkStringType {
-    typeName = "dnsName";
-    description = "DNS name (hostname or domain; not an IP literal)";
-  };
-
-  hostType = mkStringType {
-    typeName = "host";
-    description = "host (IP address, hostname or domain)";
-  };
-
-  portType = mkIntType {
-    typeName = "port";
-    label = "port";
-  };
-
-  vlanIdType = mkIntType {
-    typeName = "vlanId";
-    label = "VLAN ID";
-  };
-
-  mtuType = mkIntType {
-    typeName = "mtu";
-    label = "MTU";
-  };
-
-  icmpTypeType = mkIntType {
-    typeName = "icmpType";
-    label = "ICMP type";
-  };
-
 in
 {
-  types = {
-    ipv4 = ipv4Type;
-    ipv6 = ipv6Type;
-    ip = ipType;
-    mac = macType;
-    cidr = cidrType;
-    ipv4Cidr = ipv4CidrType;
-    ipv6Cidr = ipv6CidrType;
-    port = portType;
-    portRange = portRangeType;
-    ipEndpoint = ipEndpointType;
-    dnsEndpoint = dnsEndpointType;
-    endpoint = endpointType;
-    unixSocket = unixSocketType;
-    socketUrl = socketUrlType;
-    bindUrl = bindUrlType;
-    secureSocketUrl = secureSocketUrlType;
-    url = urlType;
-    urlHost = urlHostType;
-    regName = regNameType;
-    authority = authorityType;
-    proxyUrl = proxyUrlType;
-    ipBindpoint = ipBindpointType;
-    bindpoint = bindpointType;
-    ipRange = ipRangeType;
-    interfaceAddress = interfaceAddressType;
-    ipv4InterfaceAddress = ipv4InterfaceAddressType;
-    ipv6InterfaceAddress = ipv6InterfaceAddressType;
-    interfaceName = interfaceNameType;
-    transport = transportType;
-    hostname = hostnameType;
-    domain = domainType;
-    dnsName = dnsNameType;
-    host = hostType;
-    vlanId = vlanIdType;
-    mtu = mtuType;
-    icmpType = icmpTypeType;
-  };
+  types = builtins.mapAttrs mkStringType stringTypes // builtins.mapAttrs mkIntType intTypes;
 }

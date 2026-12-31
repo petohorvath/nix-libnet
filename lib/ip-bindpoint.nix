@@ -175,7 +175,7 @@ let
 
     Returns a Boolean.
   */
-  is = value: types.isIpBindpoint value;
+  is = value: types.hasTag "ipBindpoint" value;
 
   /*
     Test whether the bindpoint binds on every interface: its address is
@@ -371,7 +371,7 @@ let
   */
   eq =
     a: b:
-    types.bothHaveTag types.tags.ipBindpoint a b
+    types.bothHaveTag "ipBindpoint" a b
     && (a.address == null && b.address == null || ip.eq a.address b.address)
     && portRange.eq a.portRange b.portRange;
 in

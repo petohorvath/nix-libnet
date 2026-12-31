@@ -15,7 +15,7 @@ let
   # Target stub recognizing `unix:<path>` (or `/...`) as unixSocket and
   # `<host>:<port>` otherwise.
   stubTarget = {
-    is = value: types.isUnixSocket value || types.hasTag "netTarget" value;
+    is = value: types.hasTag "unixSocket" value || types.hasTag "netTarget" value;
     toString = value: value.text;
     eq = a: b: a._type == b._type && a.text == b.text;
     compare = a: b: comparison.order a.text b.text;

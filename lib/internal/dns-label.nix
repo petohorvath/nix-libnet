@@ -57,7 +57,9 @@ let
   # DNS name reads as an IPv4 address (ADR 0021).
   isNumericHostname =
     value:
-    types.isHostname value && builtins.isString (value.value or null) && isNumericLabel value.value;
+    types.hasTag "hostname" value
+    && builtins.isString (value.value or null)
+    && isNumericLabel value.value;
 
   /*
     Return `value` when `isExpected value` holds, like `errors.expect`, for

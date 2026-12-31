@@ -172,7 +172,7 @@ let
 
     Returns true when `value` is tagged `_type = "portRange"`.
   */
-  is = value: types.isPortRange value;
+  is = value: types.hasTag "portRange" value;
 
   /*
     Check whether a range holds a single port.
@@ -375,7 +375,7 @@ let
 
     Returns true when both have the same type tag, `from`, and `to`.
   */
-  eq = a: b: types.bothHaveTag types.tags.portRange a b && port.eq a.from b.from && port.eq a.to b.to;
+  eq = a: b: types.bothHaveTag "portRange" a b && port.eq a.from b.from && port.eq a.to b.to;
 
   order =
     a: b:

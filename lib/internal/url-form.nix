@@ -16,6 +16,7 @@ let
   errors = import ./errors.nix;
   parsing = import ./parse.nix;
   types = import ./types.nix;
+  isUnixSocket = types.hasTag "unixSocket";
 
   # Shared scheme registry for `socketUrl` and `bindUrl` so `bindUrl`
   # does not import `socketUrl`.
@@ -237,11 +238,11 @@ let
           if !targetResult.success then
             targetResult
           else if unixCoupling && canonicalScheme == "unix" then
-            if types.isUnixSocket targetValue then
+            if isUnixSocket targetValue then
               types.tryOk (mk canonicalScheme targetValue)
             else
               types.tryErr "'unix://' requires a socket path: \"${input}\""
-          else if types.isUnixSocket targetValue then
+          else if isUnixSocket targetValue then
             types.tryErr "'${canonicalScheme}://' requires ${networkParseShape}, not a socket path: \"${input}\""
           else
             types.tryOk (mk canonicalScheme targetValue);
@@ -282,7 +283,7 @@ let
             expectedForScheme =
               if canonicalScheme == "unix" then "unixSocket value" else networkTargetDescription;
           in
-          if (canonicalScheme == "unix") != types.isUnixSocket checked then
+          if (canonicalScheme == "unix") != isUnixSocket checked then
             errors.fail caller "expected ${expectedForScheme} for scheme \"${canonicalScheme}\", got ${errors.describe checked}"
           else
             mk canonicalScheme checked
@@ -290,7 +291,7 @@ let
           builtins.seq canonicalScheme (
             mk canonicalScheme (
               errors.expect caller networkTargetDescription (
-                value: target.is value && !(types.isUnixSocket value)
+                value: target.is value && !(isUnixSocket value)
               ) targetValue
             )
           );
