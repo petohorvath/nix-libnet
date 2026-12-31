@@ -53,22 +53,23 @@ let
     input:
     if parsing.startsWith "[" input then
       types.tryErr "bracketed form is for IPv6; a dnsEndpoint holds a DNS name: \"${input}\""
-    else if parsing.countOccurrences ":" input != 1 then
-      types.tryErr "expected exactly one ':' (name:port): \"${input}\""
     else
       let
-        parts = parsing.splitOn ":" input;
-        nameString = builtins.elemAt parts 0;
-        portString = builtins.elemAt parts 1;
-        nameResult = dnsName.tryParseDetail nameString;
-        portResult = port.tryParse portString;
+        split = parsing.splitHostPort input;
       in
-      if !nameResult.success then
-        nameResult
-      else if !portResult.success then
-        types.tryErr "invalid port in \"${input}\""
+      if split == null || split.port == null then
+        types.tryErr "expected exactly one ':' (name:port): \"${input}\""
       else
-        types.tryOk (mk nameResult.value portResult.value);
+        let
+          nameResult = dnsName.tryParseDetail split.host;
+          portResult = port.tryParse split.port;
+        in
+        if !nameResult.success then
+          nameResult
+        else if !portResult.success then
+          types.tryErr "invalid port in \"${input}\""
+        else
+          types.tryOk (mk nameResult.value portResult.value);
 
   parsers = parsing.suite "dnsEndpoint" tryParseDetail;
 

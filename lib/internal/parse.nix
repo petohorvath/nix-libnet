@@ -375,6 +375,107 @@ let
     builtins.substring prefixLength (builtins.stringLength input - prefixLength) input;
 
   /*
+    Split `[host][:port]` or `host[:port]` into its host and optional
+    port text. A leading `[` starts a bracketed literal whose closing `]`
+    may be followed only by `""` or `:<port>`, so colons inside an IPv6
+    literal are not mistaken for the port separator.
+
+    Returns `{ bracketed, host, port }` where `host` has any enclosing
+    brackets removed and `port` is null when omitted, or null when the
+    brackets are unclosed, trailing text follows `]` without `:`, or an
+    unbracketed input contains more than one `:`.
+  */
+  splitHostPort =
+    input:
+    if startsWith "[" input then
+      let
+        parts = splitOn "]" input;
+      in
+      if builtins.length parts < 2 then
+        null
+      else
+        let
+          host = stripPrefix "[" (builtins.head parts);
+          after = builtins.concatStringsSep "]" (builtins.tail parts);
+        in
+        if after == "" then
+          {
+            bracketed = true;
+            inherit host;
+            port = null;
+          }
+        else if startsWith ":" after then
+          {
+            bracketed = true;
+            inherit host;
+            port = stripPrefix ":" after;
+          }
+        else
+          null
+    else
+      let
+        parts = splitOn ":" input;
+        partCount = builtins.length parts;
+      in
+      if partCount == 1 then
+        {
+          bracketed = false;
+          host = input;
+          port = null;
+        }
+      else if partCount == 2 then
+        {
+          bracketed = false;
+          host = builtins.elemAt parts 0;
+          port = builtins.elemAt parts 1;
+        }
+      else
+        null;
+
+  /*
+    Parse `<ipv4>:<port>` or `[<ipv6>]:<port>` text, for the kinds that
+    pair an address with a port or port range. `tryParseIpv4` and
+    `tryParseIpv6` parse the address text according to whether it was
+    bracketed.
+
+    Returns a tryResult whose `value` is `{ address, port }` with
+    `port` as raw text for the caller to validate, or whose `error` is
+    the detail of the failure.
+  */
+  addressPort =
+    {
+      tryParseIpv4,
+      tryParseIpv6,
+    }:
+    input:
+    let
+      split = splitHostPort input;
+      parseAddress =
+        family: tryParse:
+        let
+          addressResult = tryParse split.host;
+        in
+        if !addressResult.success then
+          types.tryErr "invalid ${family} in \"${input}\""
+        else
+          types.tryOk {
+            address = addressResult.value;
+            inherit (split) port;
+          };
+    in
+    if startsWith "[" input then
+      if split == null || split.port == null then
+        types.tryErr "malformed bracketed form \"${input}\""
+      else
+        parseAddress "IPv6" tryParseIpv6
+    else if split == null then
+      types.tryErr "unbracketed IPv6 is ambiguous, use [addr]:port: \"${input}\""
+    else if split.port == null then
+      types.tryErr "missing ':port' in \"${input}\""
+    else
+      parseAddress "IPv4" tryParseIpv4;
+
+  /*
     `suite namespace tryParseDetail` builds the parsing suite of the kind
     `namespace`, such as `ipv4`, from its detail parser, as
     `comparison.suite` builds ordering from one comparison.
@@ -446,6 +547,7 @@ let
 in
 {
   inherit
+    addressPort
     addressPrefix
     countOccurrences
     decimal
@@ -458,6 +560,7 @@ in
     isDottedDigits
     isRepetitionOf
     octet
+    splitHostPort
     splitKnownScheme
     splitOn
     splitScheme

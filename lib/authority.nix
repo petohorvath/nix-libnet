@@ -56,52 +56,6 @@ let
 
   # ===== Parsing =====
 
-  # Split "host[:port]" into { hostText; portText }, or null if malformed.
-  # A bracketed IPv6 literal (`[::1]:80`) is handled so the colons inside
-  # it are not mistaken for the port separator.
-  splitHostPort =
-    hostPort:
-    if parsing.startsWith "[" hostPort then
-      let
-        parts = parsing.splitOn "]" hostPort;
-      in
-      if builtins.length parts < 2 then
-        null
-      else
-        let
-          hostText = (builtins.elemAt parts 0) + "]";
-          after = builtins.concatStringsSep "]" (builtins.tail parts);
-        in
-        if after == "" then
-          {
-            inherit hostText;
-            portText = null;
-          }
-        else if parsing.startsWith ":" after then
-          {
-            inherit hostText;
-            portText = parsing.stripPrefix ":" after;
-          }
-        else
-          null
-    else
-      let
-        parts = parsing.splitOn ":" hostPort;
-        n = builtins.length parts;
-      in
-      if n == 1 then
-        {
-          hostText = hostPort;
-          portText = null;
-        }
-      else if n == 2 then
-        {
-          hostText = builtins.elemAt parts 0;
-          portText = builtins.elemAt parts 1;
-        }
-      else
-        null;
-
   /*
     Parse an authority: the detail parser of the parsing suite.
 
@@ -124,7 +78,7 @@ let
     else
       let
         userinfoValue = if atPartCount == 2 then builtins.elemAt atParts 0 else null;
-        hostPort = splitHostPort (builtins.elemAt atParts (atPartCount - 1));
+        hostPort = parsing.splitHostPort (builtins.elemAt atParts (atPartCount - 1));
       in
       if userinfoValue != null && !(isUserinfo userinfoValue) then
         types.tryErr "invalid userinfo \"${userinfoValue}\""
@@ -132,13 +86,14 @@ let
         types.tryErr "malformed authority \"${input}\""
       else
         let
-          hostResult = urlHost.tryParseDetail hostPort.hostText;
-          portResult = if hostPort.portText == null then null else port.tryParse hostPort.portText;
+          hostText = if hostPort.bracketed then "[${hostPort.host}]" else hostPort.host;
+          hostResult = urlHost.tryParseDetail hostText;
+          portResult = if hostPort.port == null then null else port.tryParse hostPort.port;
         in
         if !hostResult.success then
           hostResult
         else if portResult != null && !portResult.success then
-          types.tryErr "invalid port \"${hostPort.portText}\""
+          types.tryErr "invalid port \"${hostPort.port}\""
         else
           types.tryOk (
             mk userinfoValue hostResult.value (if portResult == null then null else portResult.value)
