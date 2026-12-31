@@ -769,7 +769,7 @@ let
 
     Returns true when both tag and words match.
   */
-  eq = a: b: types.bothHaveTag types.tags.ipv6 a b && a.words == b.words;
+  eq = a: b: types.bothHaveTag "ipv6" a b && a.words == b.words;
 
   # ===== Constants =====
 

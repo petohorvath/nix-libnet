@@ -31,8 +31,7 @@ let
   comparison = import ./internal/comparison.nix;
 
   # Return a URL host argument of `function`, throwing for any other value.
-  urlHostArgument =
-    function: errors.expect "urlHost.${function}" "ip or regName value" types.isUrlHost;
+  urlHostArgument = function: errors.expect "urlHost.${function}" "ip or regName value" is;
 
   # ===== Parsing =====
 
@@ -107,7 +106,7 @@ let
 
     Returns true for a tagged ipv4, ipv6, or regName value.
   */
-  is = value: types.isUrlHost value;
+  is = value: types.isIp value || regName.is value;
 
   /*
     Check whether a value is an IP address (IPv4 or IPv6).
@@ -144,14 +143,18 @@ let
     urlHost:
     let
       checked = urlHostArgument "toHost" urlHost;
-      result = dnsName.tryParse checked.value;
     in
     if types.isIp checked then
       checked
-    else if result.success then
-      result.value
     else
-      errors.fail "urlHost.toHost" "registered name \"${checked.value}\" is not a valid DNS name";
+      let
+        text = regName.toString checked;
+        result = dnsName.tryParse text;
+      in
+      if result.success then
+        result.value
+      else
+        errors.fail "urlHost.toHost" "registered name \"${text}\" is not a valid DNS name";
 
   # ===== Comparison =====
   #

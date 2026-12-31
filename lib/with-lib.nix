@@ -18,6 +18,6 @@
 */
 core:
 let
-  withLib = lib: core // (import ./types.nix { inherit lib; }) // { inherit withLib; };
+  withLib = lib: core // (import ./types.nix { inherit core lib; }) // { inherit withLib; };
 in
 withLib

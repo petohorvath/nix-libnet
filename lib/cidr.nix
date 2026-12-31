@@ -249,7 +249,7 @@ let
 
     Returns true only for cidr values.
   */
-  is = value: types.isCidr value;
+  is = value: types.hasTag "cidr" value;
 
   # ===== Derived values =====
 
@@ -543,7 +543,7 @@ let
     let
       block = cidrArgument "contains" cidr;
       address =
-        if types.isCidr ip then
+        if is ip then
           errors.fail "cidr.contains" "expected ipv4 or ipv6 value, got cidr value; test a block with isSupernetOf"
         else
           addressArgument "contains" ip;
@@ -666,9 +666,7 @@ let
   */
   eq =
     a: b:
-    types.bothHaveTag types.tags.cidr a b
-    && a.prefix == b.prefix
-    && ip.eq a.networkAddress b.networkAddress;
+    types.bothHaveTag "cidr" a b && a.prefix == b.prefix && ip.eq a.networkAddress b.networkAddress;
 
   # Order checked blocks by family, network address, then prefix.
   order =

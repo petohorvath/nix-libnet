@@ -99,7 +99,7 @@ let
 
     Returns true for a regName-tagged attrset.
   */
-  is = value: types.isRegName value;
+  is = value: types.hasTag "regName" value;
 
   # ===== Comparison =====
 
@@ -111,7 +111,7 @@ let
     Returns true when both are regName values with the same text; false
     for values of different types.
   */
-  eq = a: b: types.bothHaveTag types.tags.regName a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "regName" a b && a.value == b.value;
 
   # Byte-wise on the folded text.
   ordering = comparison.suite (

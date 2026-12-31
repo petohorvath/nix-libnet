@@ -86,7 +86,12 @@ let
 
     Returns the name in lowercase; throws for any other value.
   */
-  toString = name: (dnsNameArgument "toString" name).value;
+  toString =
+    name:
+    let
+      checked = dnsNameArgument "toString" name;
+    in
+    if hostname.is checked then hostname.toString checked else domain.toString checked;
 
   # ===== Predicates =====
 
@@ -98,7 +103,7 @@ let
     Returns true when `value` carries the `hostname` tag on a label that
     is not numeric.
   */
-  isHostname = value: types.isHostname value && !dnsLabel.isNumericHostname value;
+  isHostname = value: hostname.is value && !dnsLabel.isNumericHostname value;
 
   /*
     Recognize a tagged DNS name value.
@@ -109,7 +114,7 @@ let
     tag on a label that is not numeric: `hostname.parse "1234"` is not a
     DNS name, since a resolver reads it as an IPv4 address (ADR 0021).
   */
-  is = value: types.isDomain value || isHostname value;
+  is = value: domain.is value || isHostname value;
 
   /*
     Recognize a tagged domain value.
@@ -118,14 +123,14 @@ let
 
     Returns true when `value` carries the `domain` tag.
   */
-  isDomain = value: types.isDomain value;
+  isDomain = value: domain.is value;
 
   # ===== Comparison =====
   #
   # Cross-family order: hostname (single label) sorts before domain
   # (multi label), then by the lowercase text within a family.
 
-  familyRank = name: if types.isHostname name then 0 else 1;
+  familyRank = name: if hostname.is name then 0 else 1;
 
   /*
     Test two DNS names for equality, ignoring case.
@@ -140,7 +145,7 @@ let
     a: b:
     if isHostname a && isHostname b then
       hostname.eq a b
-    else if types.isDomain a && types.isDomain b then
+    else if domain.is a && domain.is b then
       domain.eq a b
     else
       false;
@@ -148,7 +153,7 @@ let
   ordering = comparison.suite (
     function: a: b:
     comparison.byRank familyRank (
-      left: right: comparison.order left.value right.value
+      left: right: if hostname.is left then hostname.compare left right else domain.compare left right
     ) (dnsNameArgument function a) (dnsNameArgument function b)
   );
 in

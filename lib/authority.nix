@@ -145,11 +145,11 @@ let
           "userinfo"
         ];
       } arguments;
-      hostValue = errors.expect caller "ip or regName value" types.isUrlHost checked.host;
+      hostValue = errors.expect caller "ip or regName value" urlHost.is checked.host;
       userinfoValue = errors.expect caller "string or null" (
         value: value == null || builtins.isString value
       ) (checked.userinfo or null);
-      portValue = errors.expect caller "port value or null" (value: value == null || types.isPort value) (
+      portValue = errors.expect caller "port value or null" (value: value == null || port.is value) (
         checked.port or null
       );
     in
@@ -167,7 +167,7 @@ let
 
     Returns true for an authority-tagged attrset.
   */
-  is = value: types.isAuthority value;
+  is = value: types.hasTag "authority" value;
 
   # ===== Accessors =====
 
@@ -216,7 +216,7 @@ let
   */
   eq =
     a: b:
-    types.bothHaveTag types.tags.authority a b
+    types.bothHaveTag "authority" a b
     && a.userinfo == b.userinfo
     && urlHost.eq a.host b.host
     && portEq a.port b.port;

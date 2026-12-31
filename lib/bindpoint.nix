@@ -29,12 +29,11 @@
 let
   comparison = import ./internal/comparison.nix;
   errors = import ./internal/errors.nix;
-  types = import ./internal/types.nix;
   parsing = import ./internal/parse.nix;
   ipBindpoint = import ./ip-bindpoint.nix;
   unixSocket = import ./unix-socket.nix;
 
-  isMember = value: types.isIpBindpoint value || types.isUnixSocket value;
+  isMember = value: ipBindpoint.is value || unixSocket.is value;
 
   # Check the bindpoint argument of `function`, throwing for a value of
   # any other kind.
@@ -76,7 +75,7 @@ let
     let
       checked = bindpointArgument "toString" bindpoint;
     in
-    if types.isIpBindpoint checked then ipBindpoint.toString checked else unixSocket.toString checked;
+    if ipBindpoint.is checked then ipBindpoint.toString checked else unixSocket.toString checked;
 
   # ===== Predicates =====
 
@@ -96,7 +95,7 @@ let
 
     Returns a Boolean.
   */
-  isIpBindpoint = value: types.isIpBindpoint value;
+  isIpBindpoint = value: ipBindpoint.is value;
 
   /*
     Test whether a value is a unixSocket.
@@ -105,20 +104,20 @@ let
 
     Returns a Boolean.
   */
-  isUnixSocket = value: types.isUnixSocket value;
+  isUnixSocket = value: unixSocket.is value;
 
   # ===== Comparison =====
   #
   # Cross-kind order: ipBindpoint < unixSocket. Within a kind, delegates.
   # Each ordering function passes its own name, which its errors report.
 
-  rank = value: if types.isIpBindpoint value then 0 else 1;
+  rank = value: if ipBindpoint.is value then 0 else 1;
 
   compareFor =
     function: a: b:
     comparison.byRank rank (
       left: right:
-      if types.isIpBindpoint left then ipBindpoint.compare left right else unixSocket.compare left right
+      if ipBindpoint.is left then ipBindpoint.compare left right else unixSocket.compare left right
     ) (bindpointArgument function a) (bindpointArgument function b);
 
   ordering = comparison.suite compareFor;
@@ -132,9 +131,9 @@ let
   */
   eq =
     a: b:
-    if types.isIpBindpoint a && types.isIpBindpoint b then
+    if ipBindpoint.is a && ipBindpoint.is b then
       ipBindpoint.eq a b
-    else if types.isUnixSocket a && types.isUnixSocket b then
+    else if unixSocket.is a && unixSocket.is b then
       unixSocket.eq a b
     else
       false;

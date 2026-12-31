@@ -141,7 +141,7 @@ let
 
     Returns true when `value` carries the `domain` tag.
   */
-  is = value: types.isDomain value;
+  is = value: types.hasTag "domain" value;
 
   # ===== Accessors =====
 
@@ -217,7 +217,7 @@ let
     Returns true when both are domains with the same text; false for
     values of different types.
   */
-  eq = a: b: types.bothHaveTag types.tags.domain a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "domain" a b && a.value == b.value;
 
   # Byte-wise on the lowercase text.
   ordering = comparison.suite (

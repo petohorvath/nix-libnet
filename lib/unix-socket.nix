@@ -98,7 +98,7 @@ let
     Returns true for an attrset tagged `_type = "unixSocket"`, false
     otherwise; other fields are not checked.
   */
-  is = value: types.isUnixSocket value;
+  is = value: types.hasTag "unixSocket" value;
 
   /*
     Check whether a Unix socket is a filesystem pathname socket.
@@ -136,7 +136,7 @@ let
 
     Returns true when both carry the same type tag and path.
   */
-  eq = a: b: types.bothHaveTag types.tags.unixSocket a b && a.value == b.value;
+  eq = a: b: types.bothHaveTag "unixSocket" a b && a.value == b.value;
 in
 {
   inherit
