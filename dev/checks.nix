@@ -1,6 +1,7 @@
 # treefmt-nix's module adds the `treefmt` entry and nix-unit's the
 # `nix-unit` entry. `lint` runs statix here because treefmt runs only
-# `statix fix`, which leaves the lints it cannot fix unreported.
+# `statix fix`, which leaves the lints it cannot fix unreported, and
+# guards against direct `.words` leaks outside the IPv6 implementation.
 { pkgs }:
 {
   lint =

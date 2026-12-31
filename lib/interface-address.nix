@@ -190,6 +190,16 @@ let
 
   forwarded = ip.forwardAddressPredicates { typeName = "interfaceAddress"; };
 
+  /*
+    Format the address as a reverse-DNS name.
+
+    `interfaceAddress`: interfaceAddress value.
+
+    Returns the address's in-addr.arpa or ip6.arpa name; the prefix is
+    ignored.
+  */
+  toArpa = interfaceAddress: ip.toArpa (interfaceAddressArgument "toArpa" interfaceAddress).address;
+
   # ===== Accessors =====
 
   /*
@@ -308,6 +318,7 @@ in
     make
     netmask
     prefix
+    toArpa
     toString
     version
     ;

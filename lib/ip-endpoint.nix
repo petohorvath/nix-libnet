@@ -190,6 +190,16 @@ let
 
   forwarded = ip.forwardAddressPredicates { typeName = "ipEndpoint"; };
 
+  /*
+    Render the endpoint's address as a reverse-DNS name; the port is
+    ignored.
+
+    `endpoint`: ipEndpoint value.
+
+    Returns an `in-addr.arpa` or `ip6.arpa` name string.
+  */
+  toArpa = endpoint: ip.toArpa (ipEndpointArgument "toArpa" endpoint).address;
+
   # ===== Comparison =====
 
   # By address, IPv4 first, then by port.
@@ -225,6 +235,7 @@ in
     isIpv4
     isIpv6
     make
+    toArpa
     toString
     version
     ;

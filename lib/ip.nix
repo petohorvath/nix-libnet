@@ -192,13 +192,12 @@ let
   /*
     Not public API: address-bearing namespaces (`interfaceAddress`,
     `ipEndpoint`, `ipBindpoint`) call this to forward the seven
-    classification predicates and `toArpa` through `ip`, and `default.nix`
-    removes it from `libnet` (ADR 0024).
+    classification predicates through `ip`, and `default.nix` removes it
+    from `libnet` (ADR 0024).
 
     `typeName`: tag and public namespace name used in argument-kind
     errors.
-    `nullable`: when true, a null `.address` returns false for the seven
-    classification predicates and throws for `toArpa`.
+    `nullable`: when true, a null `.address` returns false.
   */
   forwardAddressPredicates =
     {
@@ -214,26 +213,13 @@ let
           inherit (checked) address;
         in
         if nullable && address == null then false else predicates.${name} address;
-      forwardedPredicates = builtins.listToAttrs (
-        map (name: {
-          inherit name;
-          value = forwardPredicate name;
-        }) predicateNames
-      );
     in
-    forwardedPredicates
-    // {
-      toArpa =
-        value:
-        let
-          checked = argument "toArpa" value;
-          inherit (checked) address;
-        in
-        if nullable && address == null then
-          errors.fail "${typeName}.toArpa" "null address has no reverse-DNS form"
-        else
-          toArpa address;
-    };
+    builtins.listToAttrs (
+      map (name: {
+        inherit name;
+        value = forwardPredicate name;
+      }) predicateNames
+    );
 
   # ===== Comparison (lenient cross-family) =====
 

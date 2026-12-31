@@ -256,6 +256,25 @@ let
     nullable = true;
   };
 
+  /*
+    Render the bindpoint's address as a reverse-DNS name; the port range
+    is ignored.
+
+    `bindpoint`: ipBindpoint value.
+
+    Returns an `in-addr.arpa` or `ip6.arpa` name string; throws for a
+    null address.
+  */
+  toArpa =
+    bindpoint:
+    let
+      inherit (ipBindpointArgument "toArpa" bindpoint) address;
+    in
+    if address == null then
+      errors.fail "ipBindpoint.toArpa" "null address has no reverse-DNS form"
+    else
+      ip.toArpa address;
+
   # ===== Accessors =====
 
   /*
@@ -402,6 +421,7 @@ in
     isIpv6
     isWildcard
     make
+    toArpa
     toString
     version
     ;
