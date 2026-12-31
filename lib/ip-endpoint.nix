@@ -34,7 +34,7 @@ let
 
   # ===== Parsing =====
 
-  parseAddressPort = parsing.addressPort {
+  addressPort = parsing.addressPort {
     tryParseIpv4 = ipv4.tryParse;
     tryParseIpv6 = ipv6.tryParse;
   };
@@ -51,18 +51,18 @@ let
   tryParseDetail =
     input:
     let
-      split = parseAddressPort input;
+      result = addressPort input;
     in
-    if !split.success then
-      split
+    if !result.success then
+      result
     else
       let
-        portResult = port.tryParse split.value.port;
+        portResult = port.tryParse result.value.port;
       in
       if !portResult.success then
         types.tryErr "invalid port in \"${input}\""
       else
-        types.tryOk (mk split.value.address portResult.value);
+        types.tryOk (mk result.value.address portResult.value);
 
   parsers = parsing.suite "ipEndpoint" tryParseDetail;
 

@@ -450,36 +450,30 @@ let
     input:
     let
       split = splitHostPort input;
+      parseAddress =
+        family: tryParse:
+        let
+          addressResult = tryParse split.host;
+        in
+        if !addressResult.success then
+          types.tryErr "invalid ${family} in \"${input}\""
+        else
+          types.tryOk {
+            address = addressResult.value;
+            inherit (split) port;
+          };
     in
     if startsWith "[" input then
       if split == null || split.port == null then
         types.tryErr "malformed bracketed form \"${input}\""
       else
-        let
-          addressResult = tryParseIpv6 split.host;
-        in
-        if !addressResult.success then
-          types.tryErr "invalid IPv6 in \"${input}\""
-        else
-          types.tryOk {
-            address = addressResult.value;
-            inherit (split) port;
-          }
+        parseAddress "IPv6" tryParseIpv6
     else if split == null then
       types.tryErr "unbracketed IPv6 is ambiguous, use [addr]:port: \"${input}\""
     else if split.port == null then
       types.tryErr "missing ':port' in \"${input}\""
     else
-      let
-        addressResult = tryParseIpv4 split.host;
-      in
-      if !addressResult.success then
-        types.tryErr "invalid IPv4 in \"${input}\""
-      else
-        types.tryOk {
-          address = addressResult.value;
-          inherit (split) port;
-        };
+      parseAddress "IPv4" tryParseIpv4;
 
   /*
     `suite namespace tryParseDetail` builds the parsing suite of the kind

@@ -83,7 +83,7 @@ let
     else
       types.tryOk (mk null portRangeOrNull);
 
-  parseAddressPort = parsing.addressPort {
+  addressPort = parsing.addressPort {
     tryParseIpv4 = ipv4.tryParse;
     tryParseIpv6 = ipv6.tryParse;
   };
@@ -91,18 +91,18 @@ let
   tryParseAddressPort =
     input:
     let
-      split = parseAddressPort input;
+      result = addressPort input;
     in
-    if !split.success then
-      split
+    if !result.success then
+      result
     else
       let
-        portRangeOrNull = parsePortField split.value.port;
+        portRangeOrNull = parsePortField result.value.port;
       in
       if portRangeOrNull == null then
         types.tryErr "invalid port field in \"${input}\""
       else
-        types.tryOk (mk split.value.address portRangeOrNull);
+        types.tryOk (mk result.value.address portRangeOrNull);
 
   /*
     Parse an IP bindpoint: the detail parser of the parsing suite.
