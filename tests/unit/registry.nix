@@ -18,6 +18,15 @@ let
 
   inherit (cidr) isIpv4 isIpv6;
 
+  isSorted =
+    blocks:
+    let
+      count = builtins.length blocks;
+    in
+    builtins.all (i: cidr.lt (builtins.elemAt blocks i) (builtins.elemAt blocks (i + 1))) (
+      builtins.genList (i: i) (count - 1)
+    );
+
   inAnyV4 = address: builtins.any (block: cidr.contains block address) v4Cidrs;
   inAnyV6 = address: builtins.any (block: cidr.contains block address) v6Cidrs;
 
@@ -139,6 +148,12 @@ in
     expected = true;
   };
 
+  # ===== Sort order =====
+  testV6Sorted = {
+    expr = isSorted v6Cidrs;
+    expected = true;
+  };
+
   # ===== isBogon parity =====
   # Every registry entry's first and last address satisfies the
   # hand-written isBogon predicate. Keeps registry ↔ predicate in lock-step.
@@ -213,6 +228,18 @@ in
 
   testCoversLoopbackV6 = {
     expr = inV6 "::1";
+    expected = true;
+  };
+  testListsV4MappedBlock = {
+    expr = builtins.elem "::ffff:0.0.0.0/96" v6Strings;
+    expected = true;
+  };
+  testCoversV4MappedLoopback = {
+    expr = inV6 "::ffff:127.0.0.1";
+    expected = true;
+  };
+  testCoversV4MappedPublic = {
+    expr = inV6 "::ffff:8.8.8.8";
     expected = true;
   };
   testCoversLinkLocalV6 = {
@@ -297,6 +324,14 @@ in
   };
   testExcludesTeredo = {
     expr = inV6 "2001::1";
+    expected = false;
+  };
+  testExcludes6to4 = {
+    expr = inV6 "2002::1";
+    expected = false;
+  };
+  testExcludesV4Compatible = {
+    expr = inV6 "::1.2.3.4";
     expected = false;
   };
   testExcludesWellKnownNat64 = {
