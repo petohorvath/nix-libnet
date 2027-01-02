@@ -14,10 +14,11 @@
     (`@foo`); the `@` stands for the leading NUL byte, so the displayed
     form is ≤ 108 bytes.
 
-  Both forms reject ASCII control characters (0x00–0x1f and 0x7f) so a
-  validated value cannot break out of a line-based configuration file.
-  Spaces and non-ASCII bytes stay valid and still need quoting by
-  consumers that write the text into a shell or configuration format.
+  Both forms reject ASCII control characters (0x00-0x1f and 0x7f) so a
+  validated value cannot add lines to a line-based configuration file.
+  Spaces and non-ASCII bytes stay valid; consumers writing the text into
+  a shell or configuration format still need to quote or escape it as
+  that format requires.
 
   No port, no arithmetic. Comparison is byte-wise on the path
   (case-sensitive — filesystem paths are).
@@ -77,10 +78,9 @@ let
   /*
     Parse a Unix socket address: the detail parser of the parsing suite.
 
-    `input`: an absolute path `/...` (2–107 bytes) or an abstract name
-    `@...` (2–108 bytes), with no ASCII control characters (0x00–0x1f,
-    0x7f). Spaces and non-ASCII bytes are accepted; consumers still need
-    to quote them where their output format requires it.
+    `input`: an absolute path `/...` (2-107 bytes) or an abstract name
+    `@...` (2-108 bytes), with no ASCII control characters (0x00-0x1f,
+    0x7f).
 
     Returns a tryResult holding a unixSocket value, or the detail of the
     failure.
@@ -102,8 +102,8 @@ let
     `unixSocket`: unixSocket value.
 
     Returns the path verbatim, with a leading `@` for abstract sockets;
-    spaces and non-ASCII bytes are not escaped and still need quoting by
-    the consumer.
+    the text is not escaped, so spaces, non-ASCII bytes, and format
+    metacharacters still need quoting by the consumer.
   */
   toString = valueOf "toString";
 

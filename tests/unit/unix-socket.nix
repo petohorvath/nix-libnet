@@ -12,38 +12,19 @@ let
   abstractMax = "@" + builtins.concatStringsSep "" (builtins.genList (_: "a") 107);
   abstractOver = "@" + builtins.concatStringsSep "" (builtins.genList (_: "a") 108);
 
-  hexDigit = builtins.elemAt [
-    "0"
-    "1"
-    "2"
-    "3"
-    "4"
-    "5"
-    "6"
-    "7"
-    "8"
-    "9"
-    "a"
-    "b"
-    "c"
-    "d"
-    "e"
-    "f"
-  ];
-  # Decode a single ASCII byte (1..127) via JSON so non-printable controls
-  # such as SOH, VT, ESC, and DEL can be expressed in pure Nix.
-  asciiByte =
-    n:
-    let
-      hi = n / 16;
-      lo = n - hi * 16;
-    in
-    builtins.fromJSON "\"\\u00${hexDigit hi}${hexDigit lo}\"";
-
-  del = asciiByte 127;
   # All representable ASCII control characters: 0x01-0x1f and 0x7f (DEL).
-  # Nix strings cannot contain NUL (0x00).
-  asciiControls = builtins.genList (i: asciiByte (i + 1)) 31 ++ [ del ];
+  # Nix strings cannot contain NUL (0x00), and Nix string literals cannot
+  # spell most control bytes directly, so decode them from JSON.
+  asciiControls = builtins.fromJSON ''
+    [
+      "\u0001", "\u0002", "\u0003", "\u0004", "\u0005", "\u0006", "\u0007",
+      "\u0008", "\u0009", "\u000a", "\u000b", "\u000c", "\u000d", "\u000e",
+      "\u000f", "\u0010", "\u0011", "\u0012", "\u0013", "\u0014", "\u0015",
+      "\u0016", "\u0017", "\u0018", "\u0019", "\u001a", "\u001b", "\u001c",
+      "\u001d", "\u001e", "\u001f", "\u007f"
+    ]
+  '';
+  del = builtins.fromJSON ''"\u007f"'';
 in
 {
   # ===== Parse: pathname =====
@@ -162,18 +143,6 @@ in
   testRejectAbstractNewline = {
     expr = parse "@foo\nExecStartPre=/tmp/x";
     expectedError.msg = "^libnet\\.unixSocket\\.parse: socket contains an ASCII control character: ";
-  };
-  testRejectPathnameCarriageReturn = {
-    expr = unixSocket.isValid "/run/a\rb";
-    expected = false;
-  };
-  testRejectPathnameTab = {
-    expr = unixSocket.isValid "/run/a\tb";
-    expected = false;
-  };
-  testRejectPathnameDel = {
-    expr = unixSocket.isValid "/run/a${del}b";
-    expected = false;
   };
   testRejectAllAsciiControlsInPathname = {
     expr = builtins.all (ch: !(unixSocket.isValid "/run/a${ch}b")) asciiControls;
