@@ -387,6 +387,42 @@ in
       false
     ];
   };
+  testRejectPercentEncodedIpv4Host = {
+    expr = parse "http://127.0.0.%31/";
+    expectedError.msg = "^libnet\\.url\\.parse: \"127\\.0\\.0\\.%31\" reads as an IPv4 address, not a registered name$";
+  };
+  testRejectPercentEncodedNumericHosts = {
+    expr = map url.isValid [
+      "http://127.0.0.%31/"
+      "http://127%2E1/"
+      "http://127%2e1/"
+      "http://0%787f.0.0.1/"
+      "http://0%787f/"
+      "http://127.1%2E/"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+      false
+      false
+    ];
+  };
+  testAcceptPercentEncodedNonNumericHosts = {
+    expr = map (text: url.toString (parse text)) [
+      "http://a%20b/"
+      "http://my%5fhost/"
+      "http://%31a/"
+      "http://%2531/"
+    ];
+    expected = [
+      "http://a%20b/"
+      "http://my%5Fhost/"
+      "http://%31a/"
+      "http://%2531/"
+    ];
+  };
   testRejectNotString = {
     expr = url.parse 42;
     expectedError.msg = "^libnet\\.url\\.parse: expected string, got int$";

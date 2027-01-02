@@ -115,6 +115,42 @@ in
     expr = parse "socks5://127.1:1080";
     expectedError.msg = "^libnet\\.proxyUrl\\.parse: must have 4 octets, got 2: \"127\\.1\"$";
   };
+  testRejectPercentEncodedIpv4Host = {
+    expr = parse "http://127.0.0.%31:8080";
+    expectedError.msg = "^libnet\\.proxyUrl\\.parse: \"127\\.0\\.0\\.%31\" reads as an IPv4 address, not a registered name$";
+  };
+  testRejectPercentEncodedNumericHosts = {
+    expr = map proxyUrl.isValid [
+      "http://127.0.0.%31:8080"
+      "socks5://127%2E1:1080"
+      "socks5://127%2e1:1080"
+      "http://0%787f.0.0.1:8080"
+      "http://0%787f:8080"
+      "http://127.1%2E:8080"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+      false
+      false
+    ];
+  };
+  testAcceptPercentEncodedNonNumericHosts = {
+    expr = map (text: proxyUrl.toString (parse text)) [
+      "http://a%20b:8080"
+      "http://my%5fhost:8080"
+      "http://%31a:8080"
+      "http://%2531:8080"
+    ];
+    expected = [
+      "http://a%20b:8080"
+      "http://my%5Fhost:8080"
+      "http://%31a:8080"
+      "http://%2531:8080"
+    ];
+  };
   testRejectMultipleAt = {
     expr = throws (parse "socks5://a@b@h:1080");
     expected = true;

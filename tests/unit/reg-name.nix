@@ -124,6 +124,71 @@ in
       false
     ];
   };
+  # Clients percent-decode a host before reading it as IPv4 (ADR 0021).
+  testRejectPercentEncodedIpv4 = {
+    expr = parse "127.0.0.%31";
+    expectedError.msg = "^libnet\\.regName\\.parse: \"127\\.0\\.0\\.%31\" reads as an IPv4 address, not a registered name$";
+  };
+  testRejectPercentEncodedNumericRightmostLabels = {
+    expr = map regName.isValid [
+      "127.0.0.%31"
+      "127%2E1"
+      "127%2e1"
+      "0%787f.0.0.1"
+      "0%787f"
+      "0%587f"
+      "0x%41"
+      "0x%66"
+      "%30%78"
+      "127.1%2E"
+      "127.1%2e"
+      "127.0.0.%31%2e"
+      "127%2e0%2e0%2e%31"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+      false
+    ];
+  };
+  # Decoding happens once and only for the IPv4 check; stored text is
+  # never percent-decoded (ADR 0011).
+  testAcceptPercentEncodedNonNumeric = {
+    expr = map (text: regName.toString (parse text)) [
+      "a%20b"
+      "my%5Fhost"
+      "my%5fhost"
+      "%31a"
+      "%2531"
+      "127.0.0.%2531"
+      "127%252E1"
+      "0x%47"
+      "%2E"
+      "127.1%2E%2E"
+    ];
+    expected = [
+      "a%20b"
+      "my%5Fhost"
+      "my%5Fhost"
+      "%31a"
+      "%2531"
+      "127.0.0.%2531"
+      "127%252e1"
+      "0x%47"
+      "%2E"
+      "127.1%2E%2E"
+    ];
+  };
   testAcceptNonNumericRightmostLabel = {
     expr = map regName.isValid [
       "1.2.3.example"
