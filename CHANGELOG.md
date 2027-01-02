@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `ipBindpoint.isWildcard` returns `true` for the IPv4-mapped form of `0.0.0.0`, such as `[::ffff:0.0.0.0]:80` and `[::ffff:0:0]:80`, which binds every IPv4 interface on a dual-stack IPv6 socket. `ipv6.isUnspecified`, `ip.isUnspecified`, parsing, equality and canonical text are unchanged.
 - `unixSocket` rejects ASCII control characters (`0x00`–`0x1f`, `0x7f`) in both pathname and abstract sockets, so `endpoint`, `bindpoint`, `socketUrl`, `bindUrl` and the matching module types reject them as well. Spaces and non-ASCII bytes stay valid and still need quoting by consumers.
 
 ## [0.4.1] - 2026-12-31
