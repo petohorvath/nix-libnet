@@ -58,7 +58,7 @@ Suites: parsing, comparison (null address first, then by family, address and por
 | `address`, `portRange` |                                        | Accessors.                                                                       |
 | `version`              | `IpBindpoint → Int or null`            | `null` for a null address.                                                       |
 | `isIpv4`, `isIpv6`     | `IpBindpoint → Bool`                   | `false` for a null address.                                                      |
-| `isWildcard`           | `IpBindpoint → Bool`                   | The wildcard address: null, `0.0.0.0` or `::`.                                   |
+| `isWildcard`           | `IpBindpoint → Bool`                   | The wildcard address: null, `0.0.0.0`, `::` or `::ffff:0.0.0.0`.                 |
 | `endpointAt`           | `Int → IpBindpoint → IpEndpoint`       | Index into the port range; throws for a null address, not for `0.0.0.0` or `::`. |
 | `endpoints`            | `IpBindpoint → [IpEndpoint]`           | Throws for a null address, then for more than 4096 ports.                        |
 | `endpointsUnbounded`   | `IpBindpoint → [IpEndpoint]`           | No size guard; throws for a null address.                                        |

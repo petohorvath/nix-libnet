@@ -177,20 +177,23 @@ let
   */
   is = value: types.hasTag "ipBindpoint" value;
 
+  ipv4MappedUnspecified = ipv6.fromIpv4 ipv4.unspecified;
+
   /*
     Test whether the bindpoint binds on every interface: its address is
     the wildcard address.
 
     `bindpoint`: ipBindpoint value.
 
-    Returns true iff the address is null, `0.0.0.0`, or `::`.
+    Returns true iff the address is null, `0.0.0.0`, `::`, or
+    `::ffff:0.0.0.0` (the IPv4-mapped form of `0.0.0.0`).
   */
   isWildcard =
     bindpoint:
     let
       inherit (ipBindpointArgument "isWildcard" bindpoint) address;
     in
-    address == null || ip.isUnspecified address;
+    address == null || ip.isUnspecified address || ipv6.eq address ipv4MappedUnspecified;
 
   /*
     Test whether the bindpoint has an IPv4 address.
