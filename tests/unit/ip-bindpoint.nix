@@ -269,6 +269,13 @@ in
     expr = ipEndpoint.toString (ipBindpoint.endpointAt 1 (parse "[::]:80-81"));
     expected = "[::]:81";
   };
+  testEndpointsIpv4MappedUnspecified = {
+    expr = map ipEndpoint.toString (ipBindpoint.endpoints (parse "[::ffff:0.0.0.0]:80-81"));
+    expected = [
+      "[::ffff:0.0.0.0]:80"
+      "[::ffff:0.0.0.0]:81"
+    ];
+  };
   testEndpointsNull = {
     expr = ipBindpoint.endpoints (parse ":80-82");
     expectedError.msg = "^libnet\\.ipBindpoint\\.endpoints: null address cannot be materialized";

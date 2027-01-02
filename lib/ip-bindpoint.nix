@@ -177,6 +177,8 @@ let
   */
   is = value: types.hasTag "ipBindpoint" value;
 
+  # On a dual-stack IPv6 socket, binding ::ffff:0.0.0.0 listens on every
+  # IPv4 interface.
   ipv4MappedUnspecified = ipv6.fromIpv4 ipv4.unspecified;
 
   /*
