@@ -146,6 +146,14 @@ in
     expr = parse "unix://@";
     expectedError.msg = "^libnet\\.socketUrl\\.parse: invalid socket \"@\"";
   };
+  testRejectUnixControlCharPathname = {
+    expr = parse "unix:///run/a\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.socketUrl\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectUnixControlCharAbstract = {
+    expr = socketUrl.isValid "unix://@foo\tbar";
+    expected = false;
+  };
   testRejectUnknownSchemeBeforeAddress = {
     expr = (socketUrl.tryParse "foo://garbage").error;
     expected = "libnet.socketUrl.parse: unknown scheme \"foo\" (expected tcp, udp, sctp, or unix)";

@@ -14,6 +14,12 @@
     (`@foo`); the `@` stands for the leading NUL byte, so the displayed
     form is ≤ 108 bytes.
 
+  Both forms reject ASCII control characters (0x00-0x1f and 0x7f) so a
+  validated value cannot add lines to a line-based configuration file.
+  Spaces and non-ASCII bytes stay valid; consumers writing the text into
+  a shell or configuration format still need to quote or escape it as
+  that format requires.
+
   No port, no arithmetic. Comparison is byte-wise on the path
   (case-sensitive — filesystem paths are).
 
@@ -45,14 +51,22 @@ let
   valueOf =
     function: unixSocket: (errors.expectKind "unixSocket.${function}" "unixSocket" unixSocket).value;
 
-  isPathnameString =
+  /*
+    A control character, such as a newline, would end the line of the
+    configuration that the socket is written into. `[[:cntrl:]]` in Nix
+    uses the C locale, matching ASCII 0x00–0x1f and 0x7f without
+    rejecting non-ASCII bytes.
+  */
+  hasControlCharacter = input: builtins.length (builtins.split "[[:cntrl:]]" input) > 1;
+
+  hasPathnameShape =
     input:
     let
       length = builtins.stringLength input;
     in
     parsing.startsWith "/" input && length >= 2 && length <= pathnameMaxLength;
 
-  isAbstractString =
+  hasAbstractShape =
     input:
     let
       length = builtins.stringLength input;
@@ -65,17 +79,20 @@ let
     Parse a Unix socket address: the detail parser of the parsing suite.
 
     `input`: an absolute path `/...` (2-107 bytes) or an abstract name
-    `@...` (2-108 bytes).
+    `@...` (2-108 bytes), with no ASCII control characters (0x00-0x1f,
+    0x7f).
 
     Returns a tryResult holding a unixSocket value, or the detail of the
     failure.
   */
   tryParseDetail =
     input:
-    if isPathnameString input || isAbstractString input then
-      types.tryOk (mk input)
+    if !(hasPathnameShape input || hasAbstractShape input) then
+      types.tryErr "invalid socket \"${input}\" (expected an absolute path '/...' (<=107 bytes) or an abstract name '@...' (<=108 bytes))"
+    else if hasControlCharacter input then
+      types.tryErr "socket contains an ASCII control character: \"${input}\""
     else
-      types.tryErr "invalid socket \"${input}\" (expected an absolute path '/...' (<=107 bytes) or an abstract name '@...' (<=108 bytes))";
+      types.tryOk (mk input);
 
   parsers = parsing.suite "unixSocket" tryParseDetail;
 
@@ -84,7 +101,9 @@ let
 
     `unixSocket`: unixSocket value.
 
-    Returns the path, with a leading `@` for abstract sockets.
+    Returns the path verbatim, with a leading `@` for abstract sockets;
+    the text is not escaped, so spaces, non-ASCII bytes, and format
+    metacharacters still need quoting by the consumer.
   */
   toString = valueOf "toString";
 
