@@ -1,6 +1,7 @@
 { helpers, libnet, ... }:
 let
   inherit (libnet)
+    ip
     ipBindpoint
     ipEndpoint
     ipv4
@@ -150,6 +151,38 @@ in
     expr = ipBindpoint.isWildcard (parse "[::]:80");
     expected = true;
   };
+  testIsWildcardIpv4MappedUnspecified = {
+    expr = map (input: ipBindpoint.isWildcard (parse input)) [
+      "[::ffff:0.0.0.0]:80"
+      "[::ffff:0:0]:80"
+      "[::FFFF:0.0.0.0]:80"
+      "[0:0:0:0:0:ffff:0:0]:80"
+    ];
+    expected = [
+      true
+      true
+      true
+      true
+    ];
+  };
+  testIsWildcardIpv4MappedUnspecifiedMake = {
+    expr = ipBindpoint.isWildcard (
+      ipBindpoint.make (ipv6.fromIpv4 ipv4.unspecified) (portRange.fromPort (port.fromInt 80))
+    );
+    expected = true;
+  };
+  testIsWildcardIpv4MappedOther = {
+    expr = map (input: ipBindpoint.isWildcard (parse input)) [
+      "[::ffff:127.0.0.1]:80"
+      "[::ffff:0.0.0.1]:80"
+      "[::fffe:0:0]:80"
+    ];
+    expected = [
+      false
+      false
+      false
+    ];
+  };
   testIsWildcardNo = {
     expr = ipBindpoint.isWildcard (parse "1.2.3.4:80");
     expected = false;
@@ -157,6 +190,32 @@ in
   testIsWildcardV6Loopback = {
     expr = ipBindpoint.isWildcard (parse "[::1]:80");
     expected = false;
+  };
+  testIpv4MappedUnspecifiedStaysNotUnspecified = {
+    expr = [
+      (ipBindpoint.isUnspecified (parse "[::ffff:0.0.0.0]:80"))
+      (ip.isUnspecified (ipv6.parse "::ffff:0.0.0.0"))
+      (ipv6.isUnspecified (ipv6.parse "::ffff:0.0.0.0"))
+    ];
+    expected = [
+      false
+      false
+      false
+    ];
+  };
+  testIpv4MappedUnspecifiedTextAndEqUnchanged = {
+    expr = [
+      (ipBindpoint.toString (parse "[::ffff:0:0]:80"))
+      (ipBindpoint.eq (parse "[::ffff:0.0.0.0]:80") (parse "0.0.0.0:80"))
+      (ipBindpoint.eq (parse "[::ffff:0.0.0.0]:80") (parse "[::]:80"))
+      (ipBindpoint.eq (parse "[::ffff:0.0.0.0]:80") (parse ":80"))
+    ];
+    expected = [
+      "[::ffff:0.0.0.0]:80"
+      false
+      false
+      false
+    ];
   };
 
   # ===== Family =====
@@ -209,6 +268,13 @@ in
   testEndpointAtUnspecifiedV6 = {
     expr = ipEndpoint.toString (ipBindpoint.endpointAt 1 (parse "[::]:80-81"));
     expected = "[::]:81";
+  };
+  testEndpointsIpv4MappedUnspecified = {
+    expr = map ipEndpoint.toString (ipBindpoint.endpoints (parse "[::ffff:0.0.0.0]:80-81"));
+    expected = [
+      "[::ffff:0.0.0.0]:80"
+      "[::ffff:0.0.0.0]:81"
+    ];
   };
   testEndpointsNull = {
     expr = ipBindpoint.endpoints (parse ":80-82");

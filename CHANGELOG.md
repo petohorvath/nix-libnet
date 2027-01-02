@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- `ipBindpoint.isWildcard` returns `true` for the IPv4-mapped form of `0.0.0.0`, such as `[::ffff:0.0.0.0]:80` and `[::ffff:0:0]:80`, which binds every IPv4 interface on a dual-stack IPv6 socket. `ipv6.isUnspecified`, `ip.isUnspecified`, parsing, equality and canonical text are unchanged.
 - `cidr.summarize` handles long lists of CIDR blocks without overflowing the evaluator stack or copying quadratically. Previously, merging siblings rebuilt the stack lazily with `genList` and pushing copied it with `++`, so tens of thousands of consecutive addresses overflowed Nix's call depth and long lists of scattered sibling pairs grew quadratically in time and memory.
 
 ## [0.4.1] - 2026-12-31
