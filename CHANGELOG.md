@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `ipv6.isBogon` (and `ip.isBogon`, `interfaceAddress.isBogon`, `ipEndpoint.isBogon` and `ipBindpoint.isBogon`) returns `true` for the entire IPv4-mapped block `::ffff:0:0/96`, matching IANA's "Globally Reachable: False" classification, and `registry.bogons.ipv6` lists `::ffff:0.0.0.0/96` ([ADR 0014](docs/adr/0014-address-classification.md)). Mapped public addresses such as `::ffff:8.8.8.8` are bogons too; unmap with `ipv6.toIpv4` to classify the embedded IPv4 address. `isGlobal` and `isIpv4Mapped` are unchanged.
+
 ### Fixed
 
+- `ipBindpoint.isWildcard` returns `true` for the IPv4-mapped form of `0.0.0.0`, such as `[::ffff:0.0.0.0]:80` and `[::ffff:0:0]:80`, which binds every IPv4 interface on a dual-stack IPv6 socket. `ipv6.isUnspecified`, `ip.isUnspecified`, parsing, equality and canonical text are unchanged.
 - Error messages from `authority`, `url`, `proxyUrl`, the shared URL scheme parser, and their module-type `mk` helpers no longer echo userinfo text, so typos in URLs or authorities with credentials do not print passwords into evaluation output or CI logs. Inputs without `@` keep their existing quoted messages; when `@` is present and the offending text could hold userinfo (including when an unencoded `/`, `?`, `#`, or `://` in a password splits the input early), the quoted value is omitted, and invalid userinfo is always reported without quoting it.
 
 ## [0.4.1] - 2026-12-31

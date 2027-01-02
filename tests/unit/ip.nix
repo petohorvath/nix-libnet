@@ -187,6 +187,14 @@ in
     expr = ip.isBogon (parse "::1");
     expected = true;
   };
+  testBogonV4MappedLoopback = {
+    expr = ip.isBogon (parse "::ffff:127.0.0.1");
+    expected = true;
+  };
+  testBogonV4MappedPublic = {
+    expr = ip.isBogon (parse "::ffff:8.8.8.8");
+    expected = true;
+  };
   testNotBogonPublicV4 = {
     expr = ip.isBogon (parse "8.8.8.8");
     expected = false;
