@@ -750,6 +750,18 @@ in
     expr = splitKnownScheme "tcp:/a";
     expected = types.tryErr "missing '<scheme>://': \"tcp:/a\"";
   };
+  # Inputs containing `@` omit the quoted text so credentials do not
+  # leak into error messages.
+  testSplitKnownSchemeMissingSeparatorWithAt = {
+    expr = map splitKnownScheme [
+      "bob:hunter2@proxy.corp:3128"
+      "tcp:/bob:hunter2@proxy.corp:3128"
+    ];
+    expected = [
+      (types.tryErr "missing '<scheme>://'")
+      (types.tryErr "missing '<scheme>://'")
+    ];
+  };
   # The unknown scheme is quoted as written, before canonicalizing.
   testSplitKnownSchemeUnknown = {
     expr = map splitKnownScheme [
@@ -759,6 +771,62 @@ in
     expected = [
       (types.tryErr "unknown scheme \"TCP\" (expected tcp or tls)")
       (types.tryErr "unknown scheme \"\" (expected tcp or tls)")
+    ];
+  };
+  testSplitKnownSchemeUnknownWithAt = {
+    expr = map splitKnownScheme [
+      "ftp://bob:hunter2@proxy.corp:3128"
+      "bob:hunter2@proxy/tcp://a:1"
+      "bob:hun://ter2@proxy.corp:3128"
+    ];
+    expected = [
+      (types.tryErr "unknown scheme (expected tcp or tls)")
+      (types.tryErr "unknown scheme (expected tcp or tls)")
+      (types.tryErr "unknown scheme (expected tcp or tls)")
+    ];
+  };
+
+  # ===== hasAt & quoteUnlessUserinfo =====
+  testHasAt = {
+    expr = map parsing.hasAt [
+      ""
+      "proxy.corp:3128"
+      "@"
+      "bob:hunter2@proxy.corp:3128"
+      "a@b@c"
+    ];
+    expected = [
+      false
+      false
+      true
+      true
+      true
+    ];
+  };
+  testQuoteUnlessUserinfo = {
+    expr = [
+      (parsing.quoteUnlessUserinfo "proxy.corp:3128" ": " "proxy.corp:3128")
+      (parsing.quoteUnlessUserinfo "ftp://h" " " "ftp")
+      (parsing.quoteUnlessUserinfo "bob:hunter2@proxy.corp:3128" ": " "bob:hunter2@proxy.corp:3128")
+      (parsing.quoteUnlessUserinfo "bob:hun://ter2@proxy.corp:3128" " " "bob:hun")
+    ];
+    expected = [
+      ": \"proxy.corp:3128\""
+      " \"ftp\""
+      ""
+      ""
+    ];
+  };
+  testRedactAuthorityError = {
+    expr = [
+      (parsing.redactAuthorityError "/ter2@proxy.corp:3128" (types.tryOk "ok"))
+      (parsing.redactAuthorityError "/pac" (types.tryErr "invalid port \"hun\""))
+      (parsing.redactAuthorityError "/ter2@proxy.corp:3128" (types.tryErr "invalid port \"hun\""))
+    ];
+    expected = [
+      (types.tryOk "ok")
+      (types.tryErr "invalid port \"hun\"")
+      (types.tryErr "malformed authority")
     ];
   };
 

@@ -129,14 +129,22 @@ let
   isQuery = text: text == "" || parsing.isRepetitionOf "${pchar}|[/?]" text;
 
   # The detail for the first component outside its grammar, or null.
+  # Omits the quoted value when the failing component or any later one
+  # contains `@`, in case a raw `/`, `?` or `#` in userinfo ended the
+  # authority early.
   componentError =
     pathValue: queryValue: fragmentValue:
+    let
+      fragmentTail = if fragmentValue == null then "" else fragmentValue;
+      queryTail = (if queryValue == null then "" else queryValue) + fragmentTail;
+      pathTail = pathValue + queryTail;
+    in
     if !(isPath pathValue) then
-      "invalid path \"${pathValue}\""
+      "invalid path${parsing.quoteUnlessUserinfo pathTail " " pathValue}"
     else if queryValue != null && !(isQuery queryValue) then
-      "invalid query \"${queryValue}\""
+      "invalid query${parsing.quoteUnlessUserinfo queryTail " " queryValue}"
     else if fragmentValue != null && !(isQuery fragmentValue) then
-      "invalid fragment \"${fragmentValue}\""
+      "invalid fragment${parsing.quoteUnlessUserinfo fragmentTail " " fragmentValue}"
     else
       null;
 
@@ -186,7 +194,10 @@ let
             "/" + builtins.concatStringsSep "/" (builtins.tail slashParts)
           else
             "";
-        authorityResult = authority.tryParseDetail authorityText;
+        afterAuthority = parsing.stripPrefix authorityText rest;
+        authorityResult = parsing.redactAuthorityError afterAuthority (
+          authority.tryParseDetail authorityText
+        );
         componentDetail = componentError pathValue queryValue fragmentValue;
       in
       if !authorityResult.success then

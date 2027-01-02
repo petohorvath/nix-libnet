@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Error messages from `authority`, `url`, `proxyUrl`, the shared URL scheme parser, and their module-type `mk` helpers no longer echo userinfo text, so typos in URLs or authorities with credentials do not print passwords into evaluation output or CI logs. Inputs without `@` keep their existing quoted messages; when `@` is present and the offending text could hold userinfo (including when an unencoded `/`, `?`, `#`, or `://` in a password splits the input early), the quoted value is omitted, and invalid userinfo is always reported without quoting it.
+
 ## [0.4.1] - 2026-12-31
 
 ### Changed

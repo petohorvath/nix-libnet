@@ -81,9 +81,9 @@ let
         hostPort = parsing.splitHostPort (builtins.elemAt atParts (atPartCount - 1));
       in
       if userinfoValue != null && !(isUserinfo userinfoValue) then
-        types.tryErr "invalid userinfo \"${userinfoValue}\""
+        types.tryErr "invalid userinfo"
       else if hostPort == null then
-        types.tryErr "malformed authority \"${input}\""
+        types.tryErr "malformed authority${parsing.quoteUnlessUserinfo input " " input}"
       else
         let
           hostText = if hostPort.bracketed then "[${hostPort.host}]" else hostPort.host;
@@ -154,7 +154,7 @@ let
       );
     in
     if userinfoValue != null && !(isUserinfo userinfoValue) then
-      errors.fail caller "invalid userinfo \"${userinfoValue}\""
+      errors.fail caller "invalid userinfo"
     else
       mk userinfoValue hostValue portValue;
 
