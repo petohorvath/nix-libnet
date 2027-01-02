@@ -83,7 +83,12 @@ let
       if userinfoValue != null && !(isUserinfo userinfoValue) then
         types.tryErr "invalid userinfo"
       else if hostPort == null then
-        types.tryErr "malformed authority${parsing.quoteUnlessUserinfo input " " input}"
+        types.tryErr "malformed authority${
+          parsing.quoteUnlessAt {
+            separator = " ";
+            value = input;
+          }
+        }"
       else
         let
           hostText = if hostPort.bracketed then "[${hostPort.host}]" else hostPort.host;

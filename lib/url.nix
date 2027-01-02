@@ -140,11 +140,29 @@ let
       pathTail = pathValue + queryTail;
     in
     if !(isPath pathValue) then
-      "invalid path${parsing.quoteUnlessUserinfo pathTail " " pathValue}"
+      "invalid path${
+        parsing.quoteUnlessAt {
+          guarded = pathTail;
+          separator = " ";
+          value = pathValue;
+        }
+      }"
     else if queryValue != null && !(isQuery queryValue) then
-      "invalid query${parsing.quoteUnlessUserinfo queryTail " " queryValue}"
+      "invalid query${
+        parsing.quoteUnlessAt {
+          guarded = queryTail;
+          separator = " ";
+          value = queryValue;
+        }
+      }"
     else if fragmentValue != null && !(isQuery fragmentValue) then
-      "invalid fragment${parsing.quoteUnlessUserinfo fragmentTail " " fragmentValue}"
+      "invalid fragment${
+        parsing.quoteUnlessAt {
+          guarded = fragmentTail;
+          separator = " ";
+          value = fragmentValue;
+        }
+      }"
     else
       null;
 
@@ -160,7 +178,7 @@ let
     Returns a tryResult holding a url value, with the percent-encoding
     hex digits of its userinfo, path, query and fragment uppercase, or
     the detail of the failure, which keeps the detail of an authority
-    failure.
+    failure unless text after the authority contains `@`.
   */
   tryParseDetail =
     input:

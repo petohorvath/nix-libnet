@@ -95,7 +95,10 @@ let
           canonicalScheme
         else
           errors.fail caller "unknown scheme${
-            parsing.quoteUnlessUserinfo schemeText " " schemeText
+            parsing.quoteUnlessAt {
+              separator = " ";
+              value = schemeText;
+            }
           } (${resolvedHint})";
 
       parsingSuite = tryParseDetail: parsing.suite typeName tryParseDetail;

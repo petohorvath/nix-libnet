@@ -786,29 +786,27 @@ in
     ];
   };
 
-  # ===== hasAt & quoteUnlessUserinfo =====
-  testHasAt = {
-    expr = map parsing.hasAt [
-      ""
-      "proxy.corp:3128"
-      "@"
-      "bob:hunter2@proxy.corp:3128"
-      "a@b@c"
-    ];
-    expected = [
-      false
-      false
-      true
-      true
-      true
-    ];
-  };
-  testQuoteUnlessUserinfo = {
+  # ===== quoteUnlessAt & redactAuthorityError =====
+  testQuoteUnlessAt = {
     expr = [
-      (parsing.quoteUnlessUserinfo "proxy.corp:3128" ": " "proxy.corp:3128")
-      (parsing.quoteUnlessUserinfo "ftp://h" " " "ftp")
-      (parsing.quoteUnlessUserinfo "bob:hunter2@proxy.corp:3128" ": " "bob:hunter2@proxy.corp:3128")
-      (parsing.quoteUnlessUserinfo "bob:hun://ter2@proxy.corp:3128" " " "bob:hun")
+      (parsing.quoteUnlessAt {
+        separator = ": ";
+        value = "proxy.corp:3128";
+      })
+      (parsing.quoteUnlessAt {
+        guarded = "ftp://h";
+        separator = " ";
+        value = "ftp";
+      })
+      (parsing.quoteUnlessAt {
+        separator = ": ";
+        value = "bob:hunter2@proxy.corp:3128";
+      })
+      (parsing.quoteUnlessAt {
+        guarded = "bob:hun://ter2@proxy.corp:3128";
+        separator = " ";
+        value = "bob:hun";
+      })
     ];
     expected = [
       ": \"proxy.corp:3128\""

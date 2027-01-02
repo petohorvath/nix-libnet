@@ -99,9 +99,19 @@ let
       if !authorityResult.success then
         authorityResult
       else if after != "" && after != "/" then
-        types.tryErr "nothing may follow the authority${parsing.quoteUnlessUserinfo input ": " input}"
+        types.tryErr "nothing may follow the authority${
+          parsing.quoteUnlessAt {
+            separator = ": ";
+            value = input;
+          }
+        }"
       else if authority.port authorityResult.value == null then
-        types.tryErr "a proxy URL requires an explicit port${parsing.quoteUnlessUserinfo input ": " input}"
+        types.tryErr "a proxy URL requires an explicit port${
+          parsing.quoteUnlessAt {
+            separator = ": ";
+            value = input;
+          }
+        }"
       else
         types.tryOk (mk canonicalScheme authorityResult.value);
 

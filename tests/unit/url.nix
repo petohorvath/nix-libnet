@@ -674,6 +674,14 @@ in
   };
   # `make` runs the checks `parse` runs, so it cannot build text that
   # reparses differently, such as a path or query holding a fragment.
+  testMakeRejectsPathSpaceWithAtOmitsValue = {
+    expr = url.make {
+      scheme = "http";
+      authority = authority.parse "h";
+      path = "/a b@c";
+    };
+    expectedError.msg = "^libnet\\.url\\.make: invalid path$";
+  };
   testMakeRejectsPathHash = {
     expr = url.make {
       scheme = "http";
