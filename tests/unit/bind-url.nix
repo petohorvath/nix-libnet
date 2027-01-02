@@ -123,6 +123,14 @@ in
     expr = parse "tcp://:99999";
     expectedError.msg = "^libnet\\.bindUrl\\.parse: invalid port field \"99999\"$";
   };
+  testRejectUnixControlCharPathname = {
+    expr = parse "unix:///run/a\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.bindUrl\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectUnixControlCharAbstract = {
+    expr = bindUrl.isValid "unix://@foo\rbar";
+    expected = false;
+  };
   testRejectUnknownSchemeBeforeAddress = {
     expr = (bindUrl.tryParse "foo://garbage").error;
     expected = "libnet.bindUrl.parse: unknown scheme \"foo\" (expected tcp, udp, sctp, or unix)";
