@@ -367,9 +367,8 @@ let
 
   /*
     Check whether an address is globally reachable. IPv4 has no transition
-    forms like IPv6's IPv4-mapped, IPv4-compatible, 6to4, or Teredo
-    addresses, so this is exactly `!isBogon`; `ipv6.isGlobal` is
-    stricter.
+    forms like IPv6's IPv4-compatible, 6to4, or Teredo addresses, so this
+    is exactly `!isBogon`; `ipv6.isGlobal` is stricter.
 
     `ip`: IPv4 value.
 
