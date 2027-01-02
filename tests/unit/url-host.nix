@@ -59,6 +59,42 @@ in
       false
     ];
   };
+  testPercentEncodedIpv4Rejected = {
+    expr = urlHost.parse "127.0.0.%31";
+    expectedError.msg = "^libnet\\.urlHost\\.parse: \"127\\.0\\.0\\.%31\" reads as an IPv4 address, not a registered name$";
+  };
+  testPercentEncodedNumericRejected = {
+    expr = map urlHost.isValid [
+      "127.0.0.%31"
+      "127%2E1"
+      "127%2e1"
+      "0%787f.0.0.1"
+      "0%787f"
+      "127.1%2E"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+      false
+      false
+    ];
+  };
+  testPercentEncodedNonNumericKept = {
+    expr = map (text: urlHost.toString (urlHost.parse text)) [
+      "a%20b"
+      "my%5Fhost"
+      "%31a"
+      "%2531"
+    ];
+    expected = [
+      "a%20b"
+      "my%5Fhost"
+      "%31a"
+      "%2531"
+    ];
+  };
   testIpv6UnbracketedRejected = {
     expr = (tryParse "::1").success;
     expected = false;

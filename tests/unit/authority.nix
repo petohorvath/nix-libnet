@@ -114,6 +114,42 @@ in
       builtins.replaceStrings [ "libnet.urlHost.parse: " ] [ "libnet.authority.parse: " ]
         (urlHost.tryParse "0x7f.0.0.1").error;
   };
+  testRejectPercentEncodedIpv4Host = {
+    expr = parse "127.0.0.%31:80";
+    expectedError.msg = "^libnet\\.authority\\.parse: \"127\\.0\\.0\\.%31\" reads as an IPv4 address, not a registered name$";
+  };
+  testRejectPercentEncodedNumericHosts = {
+    expr = map authority.isValid [
+      "127.0.0.%31:80"
+      "127%2E1"
+      "127%2e1:80"
+      "0%787f.0.0.1:80"
+      "0%787f:80"
+      "127.1%2E:80"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+      false
+      false
+    ];
+  };
+  testAcceptPercentEncodedNonNumericHosts = {
+    expr = map (text: authority.toString (parse text)) [
+      "a%20b:80"
+      "my%5fhost:80"
+      "%31a"
+      "%2531:80"
+    ];
+    expected = [
+      "a%20b:80"
+      "my%5Fhost:80"
+      "%31a"
+      "%2531:80"
+    ];
+  };
   testRejectBadPort = {
     expr = throws (parse "h:99999");
     expected = true;
