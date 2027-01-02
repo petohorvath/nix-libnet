@@ -8,14 +8,16 @@
   rightmost label is numeric, all digits or `0x` followed by hex
   digits, is not a registered name (ADR 0021): RFC 3986 §3.2.2 reads
   only a dotted quad as an IP literal, but curl and browsers read
-  `127.1` and `0x7f.0.0.1` as IPv4 addresses too, and ignore one
-  trailing dot when they do. A member of the `libnet.urlHost` union.
+  `127.1` and `0x7f.0.0.1` as IPv4 addresses too, and percent-decode
+  escapes and ignore one trailing dot when they do. A member of the
+  `libnet.urlHost` union.
 
   Registered names are case-insensitive, like DNS names, so `parse`
   folds them to the RFC 3986 §6.2.2.1 canonical form (ADR 0020): letters
-  lowercase and the hex digits of percent-encodings uppercase. `toString`
-  prints canonical text, and equality and ordering compare the stored
-  text.
+  lowercase and the hex digits of percent-encodings uppercase. Stored
+  text is never percent-decoded (ADR 0011): decoding runs only for the
+  IPv4 check. `toString` prints canonical text, and equality and
+  ordering compare the stored text.
 
   Example:
     libnet.regName.parse "My_Host%2f"
@@ -35,17 +37,54 @@ let
   # The stored text of a regName argument of `function`.
   valueOf = function: regName: (errors.expectKind "regName.${function}" "regName" regName).value;
 
-  # Whether a client reads `input` as an IPv4 address, ignoring one
-  # trailing dot as browsers do.
+  # Percent-encodings, as `fold` spells them, of the characters that an
+  # IPv4 literal can use: `.`, `0`–`9`, `a`–`f`/`A`–`F`, and `x`/`X`.
+  ipv4Escapes = {
+    "%2E" = ".";
+    "%30" = "0";
+    "%31" = "1";
+    "%32" = "2";
+    "%33" = "3";
+    "%34" = "4";
+    "%35" = "5";
+    "%36" = "6";
+    "%37" = "7";
+    "%38" = "8";
+    "%39" = "9";
+    "%41" = "a";
+    "%42" = "b";
+    "%43" = "c";
+    "%44" = "d";
+    "%45" = "e";
+    "%46" = "f";
+    "%58" = "x";
+    "%61" = "a";
+    "%62" = "b";
+    "%63" = "c";
+    "%64" = "d";
+    "%65" = "e";
+    "%66" = "f";
+    "%78" = "x";
+  };
+
+  # Decode only those escapes, once, for the IPv4 check. Other escapes
+  # stay as `%XX`, which cannot appear in a numeric label and is not `.`.
+  decodeIpv4Escapes = builtins.replaceStrings (builtins.attrNames ipv4Escapes) (
+    builtins.attrValues ipv4Escapes
+  );
+
+  # Whether a client reads a folded registered name as an IPv4 address,
+  # percent-decoding once and ignoring one trailing dot as curl and
+  # browsers do.
   readsAsIpv4 =
-    input:
+    folded:
     let
-      length = builtins.stringLength input;
+      decoded = decodeIpv4Escapes folded;
       withoutTrailingDot =
-        if builtins.substring (length - 1) 1 input == "." then
-          builtins.substring 0 (length - 1) input
+        if parsing.endsWith "." decoded then
+          builtins.substring 0 (builtins.stringLength decoded - 1) decoded
         else
-          input;
+          decoded;
     in
     dnsLabel.hasNumericRightmostLabel withoutTrailingDot;
 
@@ -63,7 +102,8 @@ let
     Parse a registered name: the detail parser of the parsing suite.
 
     `input`: a non-empty string of unreserved characters, sub-delimiters,
-    and `%XX` escapes whose rightmost label is not numeric.
+    and `%XX` escapes whose rightmost label is not numeric after
+    percent-decoding.
 
     Returns a tryResult holding a regName value, with letters lowercase
     and percent-encoding hex digits uppercase, or the detail of the
@@ -71,12 +111,15 @@ let
   */
   tryParseDetail =
     input:
+    let
+      folded = fold input;
+    in
     if !(isRegName input) then
       types.tryErr "invalid registered name \"${input}\""
-    else if readsAsIpv4 input then
+    else if readsAsIpv4 folded then
       types.tryErr "\"${input}\" reads as an IPv4 address, not a registered name"
     else
-      types.tryOk (mk (fold input));
+      types.tryOk (mk folded);
 
   parsers = parsing.suite "regName" tryParseDetail;
 

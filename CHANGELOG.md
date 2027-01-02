@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `regName` (and `urlHost`, `authority`, `url` and `proxyUrl`, which build on it) now percent-decodes escapes once before checking whether a host reads as an IPv4 address, so percent-encoded IPv4 spellings such as `127.0.0.%31`, `127%2E1`, `0%787f` and `127.1%2E` are rejected instead of parsed as registered names ([ADR 0021](docs/adr/0021-no-numeric-dns-names.md)). Stored and printed text is still never percent-decoded ([ADR 0011](docs/adr/0011-bounded-url-forms.md)).
+
 ## [0.4.1] - 2026-12-31
 
 ### Changed
