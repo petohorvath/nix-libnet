@@ -1003,82 +1003,33 @@ in
     expr = cidr.summarize [ ];
     expected = [ ];
   };
-  # Disjoint block counts 1..9 exercise every bin level and empty/occupied
-  # carry combination when unwinding the stack back into ascending order.
+  # Small disjoint counts in descending input order verify sorting and
+  # stack-to-list unwinding across singleton and multi-block results.
   testSummarizeDisjointCounts = {
     expr = builtins.genList (
       i:
       let
         count = i + 1;
         base = ipv4.toInt (ipv4.parse "10.0.0.0");
-        # Feed in descending order to check both sorting and stack unwinding.
         input = builtins.genList (j: cidr.fromAddress (ipv4.fromInt (base + 2 * (count - 1 - j)))) count;
       in
       map cidr.toString (cidr.summarize input)
     ) 9;
-    expected = [
-      [ "10.0.0.0/32" ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-        "10.0.0.8/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-        "10.0.0.8/32"
-        "10.0.0.10/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-        "10.0.0.8/32"
-        "10.0.0.10/32"
-        "10.0.0.12/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-        "10.0.0.8/32"
-        "10.0.0.10/32"
-        "10.0.0.12/32"
-        "10.0.0.14/32"
-      ]
-      [
-        "10.0.0.0/32"
-        "10.0.0.2/32"
-        "10.0.0.4/32"
-        "10.0.0.6/32"
-        "10.0.0.8/32"
-        "10.0.0.10/32"
-        "10.0.0.12/32"
-        "10.0.0.14/32"
-        "10.0.0.16/32"
-      ]
-    ];
+    expected =
+      let
+        blocks = [
+          "10.0.0.0/32"
+          "10.0.0.2/32"
+          "10.0.0.4/32"
+          "10.0.0.6/32"
+          "10.0.0.8/32"
+          "10.0.0.10/32"
+          "10.0.0.12/32"
+          "10.0.0.14/32"
+          "10.0.0.16/32"
+        ];
+      in
+      builtins.genList (i: builtins.genList (j: builtins.elemAt blocks j) (i + 1)) 9;
   };
   # 20,000 consecutive /32s starting at an odd address leave 10.0.0.1/32
   # at the bottom of the stack across ~19,980 sibling merges.

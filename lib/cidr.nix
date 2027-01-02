@@ -707,89 +707,39 @@ let
       inherit count;
     };
 
-  # Carry `item` into a linked binary counter of perfect binary trees. Bin 0
-  # holds one block, and bin `level` holds a nested list of 2^level blocks in
-  # ascending order. Forcing `next` keeps every bin node evaluated.
-  addBin =
-    bins: item:
-    if bins == null then
-      {
-        value = item;
-        rest = null;
-      }
-    else if bins.value == null then
-      {
-        value = item;
-        inherit (bins) rest;
-      }
-    else
-      let
-        next = addBin bins.rest [
-          item
-          bins.value
-        ];
-      in
-      builtins.seq next {
-        value = null;
-        rest = next;
-      };
-
-  # Flatten a perfect binary tree of depth `level` (0 = single block,
-  # 1 = two-element list, k = list of two depth-(k-1) trees) into a flat list.
-  flattenTree =
-    level: tree:
-    if level == 0 then
-      [ tree ]
-    else if level == 1 then
-      tree
-    else
-      flattenTree (level - 1) (builtins.concatLists tree);
-
-  # Collect the flattened lists from all occupied bins in ascending order
-  # (bin 0 holds the blocks pushed earliest onto the stack).
-  collectBins =
-    level: bins:
-    if bins == null then
-      [ ]
-    else if bins.value == null then
-      collectBins (level + 1) bins.rest
-    else
-      [ (flattenTree level bins.value) ] ++ collectBins (level + 1) bins.rest;
-
-  # Convert a linked stack `{ top; rest; count; }` (highest block on top) into
-  # an ascending list in O(n) time and O(log n) call depth.
+  /*
+    Convert a linked stack `{ top; rest; count; }` (highest block on top) into
+    an ascending list without recursing per element or copying quadratically.
+    Sorting by `key` (the 1-based stack depth) keeps the order independent of
+    `genericClosure`'s traversal order.
+  */
   stackToList =
     stack:
     if stack == null then
       [ ]
     else
       let
-        unwound =
-          builtins.foldl'
-            (
-              state: _:
-              let
-                inherit (state) node;
-                inherit (node) top;
-                nextNode = node.rest;
-                bins = addBin state.bins top;
-              in
-              builtins.seq top (
-                builtins.seq nextNode (
-                  builtins.seq bins {
-                    node = nextNode;
-                    inherit bins;
-                  }
-                )
-              )
-            )
+        nodes = builtins.genericClosure {
+          startSet = [
             {
+              key = stack.count;
               node = stack;
-              bins = null;
             }
-            (builtins.genList (_: null) stack.count);
+          ];
+          operator =
+            { node, ... }:
+            if node.rest == null then
+              [ ]
+            else
+              [
+                {
+                  key = node.rest.count;
+                  node = node.rest;
+                }
+              ];
+        };
       in
-      builtins.concatLists (collectBins 0 unwound.bins);
+      map (item: item.node.top) (builtins.sort (a: b: a.key < b.key) nodes);
 
   # Coalesces same-family CIDRs into a minimal set: sort, then keep a linked
   # stack whose top absorbs duplicates and covered blocks and merges siblings.
