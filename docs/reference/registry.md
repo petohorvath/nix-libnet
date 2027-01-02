@@ -10,4 +10,4 @@
 
 A service on both protocols has the same number under each key. Port 853 is the exception by name: `tcp.dnsTls` (RFC 7858) and `udp.dnsQuic` (RFC 9250).
 
-`bogons` covers the same space as `isBogon` but splits it differently: a block with a reachable allocation carved out, such as `192.0.0.0/24` without `192.0.0.9` and `192.0.0.10`, is listed as the fewest CIDR blocks that cover the rest. Tests keep the two in step ([ADR 0014](../adr/0014-address-classification.md)).
+`bogons` covers the same space as `isBogon` in canonical CIDR text, split differently: a block with a reachable allocation carved out, such as `192.0.0.0/24` without `192.0.0.9` and `192.0.0.10`, is listed as the fewest CIDR blocks that cover the rest. `bogons.ipv6` includes the IPv4-mapped block `::ffff:0:0/96` as `::ffff:0.0.0.0/96`; unmap with `ipv6.toIpv4` to classify the embedded IPv4 address. Tests keep the two in step ([ADR 0014](../adr/0014-address-classification.md)).

@@ -801,8 +801,39 @@ in
     expr = ipv6.isGlobal (parse "::1");
     expected = false;
   };
-  # isGlobal is stricter than !isBogon: IPv4-mapped, IPv4-compatible,
-  # 6to4, and Teredo addresses are also not global.
+  # IPv4-mapped (::ffff:0:0/96) is marked Globally Reachable = False by IANA,
+  # so the entire block is a bogon regardless of the embedded IPv4 address.
+  testBogonV4MappedLoopback = {
+    expr = ipv6.isBogon (parse "::ffff:127.0.0.1");
+    expected = true;
+  };
+  testBogonV4MappedLinkLocal = {
+    expr = ipv6.isBogon (parse "::ffff:169.254.169.254");
+    expected = true;
+  };
+  testBogonV4MappedPublic = {
+    expr = ipv6.isBogon (parse "::ffff:8.8.8.8");
+    expected = true;
+  };
+  testBogonV4MappedLow = {
+    expr = ipv6.isBogon (parse "::ffff:0.0.0.0");
+    expected = true;
+  };
+  testBogonV4MappedHigh = {
+    expr = ipv6.isBogon (parse "::ffff:255.255.255.255");
+    expected = true;
+  };
+  testBogonExcludesBelowV4Mapped = {
+    expr = ipv6.isBogon (parse "::fffe:ffff:ffff");
+    expected = false;
+  };
+  testBogonExcludesAboveV4Mapped = {
+    expr = ipv6.isBogon (parse "::1:0:0:0");
+    expected = false;
+  };
+  # isGlobal is stricter than !isBogon: IPv4-compatible, 6to4, and Teredo
+  # transition forms are also not global. IPv4-mapped stays non-global as a
+  # bogon.
   testGlobalNegativeV4Mapped = {
     expr = ipv6.isGlobal (parse "::ffff:8.8.8.8");
     expected = false;
@@ -819,7 +850,12 @@ in
     expr = ipv6.isGlobal (parse "2001::1");
     expected = false;
   };
-  # isBogon stays narrower: transition forms are not bogons.
+  # isBogon stays narrower: IPv4-compatible, 6to4, and Teredo transition
+  # forms are not bogons.
+  testBogonExcludesV4Compatible = {
+    expr = ipv6.isBogon (parse "::1.2.3.4");
+    expected = false;
+  };
   testBogonExcludes6to4 = {
     expr = ipv6.isBogon (parse "2002::1");
     expected = false;
