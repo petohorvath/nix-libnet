@@ -694,31 +694,121 @@ let
   # Sorts by (family, network address, prefix).
   sortCidrs = cidrs: builtins.sort (a: b: order a b < 0) cidrs;
 
-  # Coalesces same-family CIDRs into a minimal set: sort, then keep a stack
-  # whose top absorbs duplicates and covered blocks and merges siblings.
+  # Push `block` onto a linked stack `{ top; rest; count; }`, forcing `count`
+  # so long stacks do not accumulate nested `+ 1` thunks.
+  pushBlock =
+    stack: block:
+    let
+      count = if stack == null then 1 else stack.count + 1;
+    in
+    builtins.seq count {
+      top = block;
+      rest = stack;
+      inherit count;
+    };
+
+  # Carry `item` into a linked binary counter of perfect binary trees. Bin 0
+  # holds one block, and bin `level` holds a nested list of 2^level blocks in
+  # ascending order. Forcing `next` keeps every bin node evaluated.
+  addBin =
+    bins: item:
+    if bins == null then
+      {
+        value = item;
+        rest = null;
+      }
+    else if bins.value == null then
+      {
+        value = item;
+        inherit (bins) rest;
+      }
+    else
+      let
+        next = addBin bins.rest [
+          item
+          bins.value
+        ];
+      in
+      builtins.seq next {
+        value = null;
+        rest = next;
+      };
+
+  # Flatten a perfect binary tree of depth `level` (0 = single block,
+  # 1 = two-element list, k = list of two depth-(k-1) trees) into a flat list.
+  flattenTree =
+    level: tree:
+    if level == 0 then
+      [ tree ]
+    else if level == 1 then
+      tree
+    else
+      flattenTree (level - 1) (builtins.concatLists tree);
+
+  # Collect the flattened lists from all occupied bins in ascending order
+  # (bin 0 holds the blocks pushed earliest onto the stack).
+  collectBins =
+    level: bins:
+    if bins == null then
+      [ ]
+    else if bins.value == null then
+      collectBins (level + 1) bins.rest
+    else
+      [ (flattenTree level bins.value) ] ++ collectBins (level + 1) bins.rest;
+
+  # Convert a linked stack `{ top; rest; count; }` (highest block on top) into
+  # an ascending list in O(n) time and O(log n) call depth.
+  stackToList =
+    stack:
+    if stack == null then
+      [ ]
+    else
+      let
+        unwound =
+          builtins.foldl'
+            (
+              state: _:
+              let
+                inherit (state) node;
+                inherit (node) top;
+                nextNode = node.rest;
+                bins = addBin state.bins top;
+              in
+              builtins.seq top (
+                builtins.seq nextNode (
+                  builtins.seq bins {
+                    node = nextNode;
+                    inherit bins;
+                  }
+                )
+              )
+            )
+            {
+              node = stack;
+              bins = null;
+            }
+            (builtins.genList (_: null) stack.count);
+      in
+      builtins.concatLists (collectBins 0 unwound.bins);
+
+  # Coalesces same-family CIDRs into a minimal set: sort, then keep a linked
+  # stack whose top absorbs duplicates and covered blocks and merges siblings.
   coalesceOne =
     cidrs:
     let
       sorted = sortCidrs cidrs;
       step =
-        acc: current:
-        if acc == [ ] then
-          [ current ]
+        stack: current:
+        if stack == null then
+          pushBlock null current
+        else if eq stack.top current || supernetOf stack.top current then
+          stack
+        else if areSiblings stack.top current then
+          step stack.rest (mergeParent stack.top)
         else
-          let
-            top = builtins.elemAt acc (builtins.length acc - 1);
-            rest = builtins.genList (i: builtins.elemAt acc i) (builtins.length acc - 1);
-          in
-          if eq top current then
-            acc
-          else if supernetOf top current then
-            acc
-          else if areSiblings top current then
-            step rest (mergeParent top)
-          else
-            acc ++ [ current ];
+          pushBlock stack current;
     in
-    builtins.foldl' step [ ] sorted;
+    stackToList (builtins.foldl' step null sorted);
 
   /*
     Coalesce CIDR blocks into the minimal equivalent set, like Python's
