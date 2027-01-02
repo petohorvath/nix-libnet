@@ -199,7 +199,37 @@ in
   };
   testRejectUserinfoSpace = {
     expr = parse "a b@h";
-    expectedError.msg = "^libnet\\.authority\\.parse: invalid userinfo \"a b\"$";
+    expectedError.msg = "^libnet\\.authority\\.parse: invalid userinfo$";
+  };
+  # Errors never echo userinfo, whether from invalid userinfo or a
+  # malformed host/port beside it.
+  testRejectUserinfoDoesNotLeakCredentials = {
+    expr = map (text: (authority.tryParse text).error) [
+      "bob:hun ter2@proxy.corp:3128"
+      "bob:hunter2@::1"
+      "bob:hunter2@[::1"
+      "bob:hunter2@proxy.corp:80:90"
+      "bob:p@ss@proxy.corp:3128"
+    ];
+    expected = [
+      "libnet.authority.parse: invalid userinfo"
+      "libnet.authority.parse: malformed authority"
+      "libnet.authority.parse: malformed authority"
+      "libnet.authority.parse: malformed authority"
+      "libnet.authority.parse: malformed userinfo (multiple '@')"
+    ];
+  };
+  # Errors strictly after `@` keep their host or port detail without
+  # echoing userinfo.
+  testRejectAfterUserinfoKeepsDetail = {
+    expr = map (text: (authority.tryParse text).error) [
+      "bob:hunter2@127.1:80"
+      "bob:hunter2@proxy.corp:99999"
+    ];
+    expected = [
+      "libnet.authority.parse: must have 4 octets, got 2: \"127.1\""
+      "libnet.authority.parse: invalid port \"99999\""
+    ];
   };
   testRejectUserinfoOutsideGrammar = {
     expr = builtins.filter (userinfo: authority.isValid "${userinfo}@h") [
@@ -328,14 +358,21 @@ in
       host = urlHost.parse "h";
       userinfo = "a/b";
     };
-    expectedError.msg = "^libnet\\.authority\\.make: invalid userinfo \"a/b\"$";
+    expectedError.msg = "^libnet\\.authority\\.make: invalid userinfo$";
   };
   testMakeRejectsUserinfoAt = {
     expr = authority.make {
       host = urlHost.parse "h";
       userinfo = "a@b";
     };
-    expectedError.msg = "^libnet\\.authority\\.make: invalid userinfo \"a@b\"$";
+    expectedError.msg = "^libnet\\.authority\\.make: invalid userinfo$";
+  };
+  testMakeRejectsUserinfoCredentialsDoesNotLeak = {
+    expr = authority.make {
+      host = urlHost.parse "proxy.corp";
+      userinfo = "bob:hun ter2";
+    };
+    expectedError.msg = "^libnet\\.authority\\.make: invalid userinfo$";
   };
   testMakeRejectsUserinfoNonString = {
     expr = authority.make {

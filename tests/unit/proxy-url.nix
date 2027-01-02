@@ -104,7 +104,7 @@ in
   };
   testRejectUnknownSchemeBeforeAuthority = {
     expr = (proxyUrl.tryParse "foo://garbage@@").error;
-    expected = "libnet.proxyUrl.parse: unknown scheme \"foo\" (expected http, https, socks4, socks4a, socks5, or socks5h)";
+    expected = "libnet.proxyUrl.parse: unknown scheme (expected http, https, socks4, socks4a, socks5, or socks5h)";
   };
   testRejectEmptyHost = {
     expr = parse "socks5://:1080";
@@ -177,6 +177,50 @@ in
   testRejectNoPortTrailingSlash = {
     expr = parse "socks5://h/";
     expectedError.msg = "^libnet\\.proxyUrl\\.parse: a proxy URL requires an explicit port: \"socks5://h/\"$";
+  };
+  # Errors never echo userinfo, including when a password contains raw
+  # `/`, `?`, `#`, `://`, `@` or `"`.
+  testRejectUserinfoDoesNotLeakCredentials = {
+    expr = map (text: (proxyUrl.tryParse text).error) [
+      "bob:hunter2@proxy.corp:3128"
+      "http:/bob:hunter2@proxy.corp:3128"
+      "ftp://bob:hunter2@proxy.corp:3128"
+      "bob:hunter2@proxy.corp/http://other"
+      "bob:hun://ter2@proxy.corp:3128"
+      "http://bob:hun ter2@proxy.corp:3128"
+      "http://bob:hunter2@::1"
+      "http://bob:hunter2@proxy.corp:3128/pac"
+      "http://bob:hunter2@proxy.corp"
+      "http://bob:hunter2@proxy.corp/"
+      "http://bob:hun/ter2@proxy.corp:3128"
+      "http://bob:hun?ter2@proxy.corp:3128"
+      "http://bob:hun#ter2@proxy.corp:3128"
+      "http://bob hun/ter2@proxy.corp:3128"
+      "http://127.1/ter2@proxy.corp:3128"
+      "http://bob:p@ss:abc/word@proxy.corp:3128"
+      "http://bob:hun\"/ter2@proxy.corp:3128"
+      "http://bob:80/ter2@proxy.corp:3128"
+    ];
+    expected = [
+      "libnet.proxyUrl.parse: missing '<scheme>://'"
+      "libnet.proxyUrl.parse: missing '<scheme>://'"
+      "libnet.proxyUrl.parse: unknown scheme (expected http, https, socks4, socks4a, socks5, or socks5h)"
+      "libnet.proxyUrl.parse: unknown scheme (expected http, https, socks4, socks4a, socks5, or socks5h)"
+      "libnet.proxyUrl.parse: unknown scheme (expected http, https, socks4, socks4a, socks5, or socks5h)"
+      "libnet.proxyUrl.parse: invalid userinfo"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: nothing may follow the authority"
+      "libnet.proxyUrl.parse: a proxy URL requires an explicit port"
+      "libnet.proxyUrl.parse: a proxy URL requires an explicit port"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: malformed authority"
+      "libnet.proxyUrl.parse: nothing may follow the authority"
+    ];
   };
   testRejectEmpty = {
     expr = throws (parse "");
@@ -257,6 +301,15 @@ in
       }
     );
     expectedError.msg = "^libnet\\.proxyUrl\\.make: unknown scheme \"ftp\" \\(expected http, https, socks4, socks4a, socks5, or socks5h\\)$";
+  };
+  testMakeUnknownSchemeWithUserinfoDoesNotLeak = {
+    expr = proxyUrl.make "http://bob:hunter2@proxy.corp:3128" (
+      authority.make {
+        host = urlHost.parse "h";
+        port = port.fromInt 1080;
+      }
+    );
+    expectedError.msg = "^libnet\\.proxyUrl\\.make: unknown scheme \\(expected http, https, socks4, socks4a, socks5, or socks5h\\)$";
   };
   testMakeUnknownSchemeReportedBeforeMissingPort = {
     expr = proxyUrl.make "ftp" (authority.make { host = urlHost.parse "h"; });

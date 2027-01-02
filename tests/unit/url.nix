@@ -225,7 +225,84 @@ in
   };
   testRejectUserinfoNamesParse = {
     expr = parse "https://a b@h";
-    expectedError.msg = "^libnet\\.url\\.parse: invalid userinfo \"a b\"$";
+    expectedError.msg = "^libnet\\.url\\.parse: invalid userinfo$";
+  };
+  # Errors never echo userinfo, including when a password contains raw
+  # `/`, `?`, `#`, `://`, `@` or `"`, which can terminate the authority
+  # early or split across path, query and fragment.
+  testRejectUserinfoDoesNotLeakCredentials = {
+    expr = map (text: (url.tryParse text).error) [
+      "bob:hunter2@proxy.corp:3128/p"
+      "http:/bob:hunter2@proxy.corp:3128/p"
+      "https://bob:hun ter2@proxy.corp:3128/p"
+      "https://bob:hunter2@::1/p"
+      "http://bob:hun/ter2@proxy.corp:3128"
+      "http://bob:hun?ter2@proxy.corp:3128"
+      "http://bob:hun#ter2@proxy.corp:3128"
+      "http://bob hun/ter2@proxy.corp:3128"
+      "http://127.1/ter2@proxy.corp:3128"
+      "http://0x7f.0.0.1/ter2@proxy.corp:3128"
+      "http://[bob]/ter2@proxy.corp:3128"
+      "http://bob:p@ss:abc/word@proxy.corp:3128"
+      "http://bob:hun\"/ter2@proxy.corp:3128"
+      "http://bob:80/ter2 @proxy.corp:3128"
+      "http://bob:80/ter 2?x@proxy.corp:3128"
+      "http://bob:80/ter 2#x@proxy.corp:3128"
+      "http://bob:80/ter2?a b@proxy.corp:3128"
+      "http://bob:80/ter2?a b#c@proxy.corp:3128"
+      "http://bob:80#ter2 @proxy.corp:3128"
+      "http://bob:80#ter2#3@proxy.corp:3128"
+    ];
+    expected = [
+      "libnet.url.parse: missing '<scheme>://'"
+      "libnet.url.parse: missing '<scheme>://'"
+      "libnet.url.parse: invalid userinfo"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: malformed authority"
+      "libnet.url.parse: invalid path"
+      "libnet.url.parse: invalid path"
+      "libnet.url.parse: invalid path"
+      "libnet.url.parse: invalid query"
+      "libnet.url.parse: invalid query"
+      "libnet.url.parse: invalid fragment"
+      "libnet.url.parse: invalid fragment"
+    ];
+  };
+  testRejectUnknownSchemeWithUserinfoDoesNotLeak = {
+    expr = map (text: builtins.substring 0 43 (url.tryParse text).error) [
+      "gopher://bob:hunter2@proxy.corp:3128"
+      "bob:hunter2@proxy.corp/http://other"
+      "bob:hun://ter2@proxy.corp:3128"
+    ];
+    expected = [
+      "libnet.url.parse: unknown scheme (expected "
+      "libnet.url.parse: unknown scheme (expected "
+      "libnet.url.parse: unknown scheme (expected "
+    ];
+  };
+  # Failures strictly after `@` keep their host, path, query or fragment
+  # detail without echoing userinfo.
+  testRejectAfterUserinfoKeepsDetail = {
+    expr = map (text: (url.tryParse text).error) [
+      "https://bob:hunter2@127.1/"
+      "https://bob:hunter2@example.com/bad path"
+      "https://bob:hunter2@example.com/p?bad query"
+      "https://bob:hunter2@example.com/p#bad#frag"
+    ];
+    expected = [
+      "libnet.url.parse: must have 4 octets, got 2: \"127.1\""
+      "libnet.url.parse: invalid path \"/bad path\""
+      "libnet.url.parse: invalid query \"bad query\""
+      "libnet.url.parse: invalid fragment \"bad#frag\""
+    ];
   };
 
   # ===== Reject =====
@@ -587,6 +664,13 @@ in
     };
     expectedError.msg = "^libnet\\.url\\.make: unknown scheme \"gopher\" \\(expected amqp, amqps, coap, .*, wss, or xmpp\\)$";
   };
+  testMakeBadSchemeWithUserinfoDoesNotLeak = {
+    expr = url.make {
+      scheme = "bob:hunter2@http";
+      authority = authority.parse "h";
+    };
+    expectedError.msg = "^libnet\\.url\\.make: unknown scheme \\(expected amqp, amqps, coap, .*, wss, or xmpp\\)$";
+  };
   testMakeBadSchemeReportedBeforeBadPath = {
     expr = url.make {
       scheme = "gopher";
@@ -626,6 +710,14 @@ in
   };
   # `make` runs the checks `parse` runs, so it cannot build text that
   # reparses differently, such as a path or query holding a fragment.
+  testMakeRejectsPathSpaceWithAtOmitsValue = {
+    expr = url.make {
+      scheme = "http";
+      authority = authority.parse "h";
+      path = "/a b@c";
+    };
+    expectedError.msg = "^libnet\\.url\\.make: invalid path$";
+  };
   testMakeRejectsPathHash = {
     expr = url.make {
       scheme = "http";

@@ -95,6 +95,16 @@ in
     expr = parse "1.2.3.4:80";
     expectedError.msg = "^libnet\\.socketUrl\\.parse: missing '<scheme>://': \"1\\.2\\.3\\.4:80\"$";
   };
+  testRejectSchemeErrorsWithAtDoNotLeak = {
+    expr = map (text: (socketUrl.tryParse text).error) [
+      "bob:hunter2@1.2.3.4:80"
+      "http://bob:hunter2@1.2.3.4:80"
+    ];
+    expected = [
+      "libnet.socketUrl.parse: missing '<scheme>://'"
+      "libnet.socketUrl.parse: unknown scheme (expected tcp, udp, sctp, or unix)"
+    ];
+  };
   testRejectUnknownScheme = {
     expr = throws (parse "http://1.2.3.4:80");
     expected = true;

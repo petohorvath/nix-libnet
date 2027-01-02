@@ -884,6 +884,14 @@ else
       expr = throws (types.url.mk "gopher://h");
       expected = true;
     };
+    testUrlMkMissingSchemeWithUserinfoDoesNotLeak = {
+      expr = types.url.mk "bob:hunter2@proxy.corp:3128";
+      expectedError.msg = "^libnet\\.types\\.url\\.mk: missing '<scheme>://'$";
+    };
+    testUrlMkSlashInPasswordDoesNotLeak = {
+      expr = types.url.mk "http://bob:hun/ter2@proxy.corp:3128";
+      expectedError.msg = "^libnet\\.types\\.url\\.mk: malformed authority$";
+    };
     testUrlDescription = {
       expr = builtins.isString types.url.description;
       expected = true;
@@ -1020,6 +1028,14 @@ else
       expr = throws (types.authority.mk "a@b@c");
       expected = true;
     };
+    testAuthorityMkInvalidUserinfoDoesNotLeak = {
+      expr = types.authority.mk "bob:hun ter2@proxy.corp:3128";
+      expectedError.msg = "^libnet\\.types\\.authority\\.mk: invalid userinfo$";
+    };
+    testAuthorityMkMalformedWithUserinfoDoesNotLeak = {
+      expr = types.authority.mk "bob:hunter2@::1";
+      expectedError.msg = "^libnet\\.types\\.authority\\.mk: malformed authority$";
+    };
     testAuthorityDescription = {
       expr = builtins.isString types.authority.description;
       expected = true;
@@ -1057,6 +1073,18 @@ else
     testProxyUrlMkBad = {
       expr = types.proxyUrl.mk "socks5://h";
       expectedError.msg = "^libnet\\.types\\.proxyUrl\\.mk: a proxy URL requires an explicit port: \"socks5://h\"$";
+    };
+    testProxyUrlMkNoPortWithUserinfoDoesNotLeak = {
+      expr = types.proxyUrl.mk "http://bob:hunter2@proxy.corp";
+      expectedError.msg = "^libnet\\.types\\.proxyUrl\\.mk: a proxy URL requires an explicit port$";
+    };
+    testProxyUrlMkTrailingPathWithUserinfoDoesNotLeak = {
+      expr = types.proxyUrl.mk "http://bob:hunter2@proxy.corp:3128/pac";
+      expectedError.msg = "^libnet\\.types\\.proxyUrl\\.mk: nothing may follow the authority$";
+    };
+    testProxyUrlMkSlashInPasswordDoesNotLeak = {
+      expr = types.proxyUrl.mk "http://bob:hun/ter2@proxy.corp:3128";
+      expectedError.msg = "^libnet\\.types\\.proxyUrl\\.mk: malformed authority$";
     };
     testProxyUrlMkRejectsSet = {
       expr = types.proxyUrl.mk { };

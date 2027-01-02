@@ -4,6 +4,8 @@ Every URL form is bounded: a closed scheme registry, components stored as writte
 
 Hosts are case-insensitive, so every form folds its host at parse, as `regName`, `hostname` and `domain` do, and prints it in lowercase ([ADR 0020](../adr/0020-case-folded-at-parse.md)). Userinfo, path, query and fragment keep their case, except that `parse` and `make` uppercase the two hex digits of every percent-encoding (RFC 3986 §6.2.2.1), so `url.parse "http://h/a%2f"` prints `http://h/a%2F` and equals `url.parse "http://h/a%2F"`. Unix socket paths keep their case.
 
+Errors from `parse`, `tryParse`, `make` and the module types' `mk` for `authority`, `url` and `proxyUrl`—and scheme errors raised by the shared URL scheme parser across all URL forms—never echo userinfo text. Inputs without `@` keep quoting the offending text; when `@` is present and the offending value could hold userinfo (including when an unencoded `/`, `?`, `#` or `://` in a password splits the input early), the quoted value is omitted, and an authority failure followed by `@` reports `malformed authority`. `authority.parse` and `authority.make` never quote invalid userinfo. NixOS's own option errors still show definitions as written.
+
 | Form              | Text                                               | Schemes                                                   | Holds                                    |
 | ----------------- | -------------------------------------------------- | --------------------------------------------------------- | ---------------------------------------- |
 | `socketUrl`       | `<scheme>://<endpoint>`                            | `sctp`, `tcp`, `udp`, `unix`                              | scheme and endpoint                      |
@@ -103,7 +105,7 @@ Value: `{ _type = "authority"; userinfo = String or null; host = UrlHost; port =
 
 Userinfo must match RFC 3986 `*( unreserved / pct-encoded / sub-delims / ":" )`: ASCII only, with every `%` followed by two hex digits, so `a b@h`, `a/b@h` and `%zz@h` are rejected. It keeps its case and is never percent-decoded, but `parse` and `make` uppercase the hex digits of its percent-encodings, so `a%2f@h` prints `a%2F@h` ([ADR 0011](../adr/0011-bounded-url-forms.md), [ADR 0020](../adr/0020-case-folded-at-parse.md)).
 
-A parse error keeps the host's detail from `urlHost`, under the name of the function called, as `endpoint` keeps its member's: `authority.parse "127.1:80"` reports `libnet.authority.parse: must have 4 octets, got 2: "127.1"`, and `authority.parse ":80"` reports `libnet.authority.parse: empty host`. `url` and `proxyUrl` keep the same detail.
+A parse error keeps the host's detail from `urlHost`, under the name of the function called, as `endpoint` keeps its member's: `authority.parse "127.1:80"` reports `libnet.authority.parse: must have 4 octets, got 2: "127.1"`, and `authority.parse ":80"` reports `libnet.authority.parse: empty host`. `url` and `proxyUrl` keep the same detail unless text after the authority contains `@`, in which case they report `malformed authority`. In `authority.parse` and `authority.make`, invalid userinfo reports `invalid userinfo` without quoting the value, and a malformed authority omits the quoted input when `@` is present.
 
 Suites: parsing, comparison (by host, port with `null` first, then userinfo with `null` first; `eq` includes userinfo).
 
@@ -137,7 +139,7 @@ Suites: parsing, comparison. `eq` compares the scheme, the authority with its ef
 
 ## `libnet.proxyUrl`
 
-Value: `{ _type = "proxyUrl"; scheme = String; authority = Authority; }`. The port is required: `socks5://127.0.0.1:1080`, `http://user:pass@proxy.corp:8080`. `parse` accepts a path of exactly `/` after the authority, which `toString` drops, so `http://proxy:3128/` prints `http://proxy:3128` ([ADR 0013](../adr/0013-strict-input-canonical-output.md)). Anything else after the authority, such as `/pac`, `?q`, `#f` or `//`, is rejected with `libnet.proxyUrl.parse: nothing may follow the authority: "<input>"`.
+Value: `{ _type = "proxyUrl"; scheme = String; authority = Authority; }`. The port is required: `socks5://127.0.0.1:1080`, `http://user:pass@proxy.corp:8080`. `parse` accepts a path of exactly `/` after the authority, which `toString` drops, so `http://proxy:3128/` prints `http://proxy:3128` ([ADR 0013](../adr/0013-strict-input-canonical-output.md)). Anything else after the authority, such as `/pac`, `?q`, `#f` or `//`, is rejected with `libnet.proxyUrl.parse: nothing may follow the authority: "<input>"`, or `libnet.proxyUrl.parse: nothing may follow the authority` when the input contains `@`. A missing port is rejected with `libnet.proxyUrl.parse: a proxy URL requires an explicit port: "<input>"`, omitting the quoted input when `@` is present.
 
 Suites: parsing, comparison (by scheme, then authority; `socks5` never equals `socks5h`).
 

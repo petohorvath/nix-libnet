@@ -643,6 +643,10 @@ sockWrongKindTests
     expr = authDefault.resolveScheme "synthAuth.make" "FTP";
     expectedError.msg = "^libnet\\.synthAuth\\.make: unknown scheme \"FTP\" \\(expected http or https\\)$";
   };
+  testAuthorityFormResolveSchemeUnknownWithAt = {
+    expr = authDefault.resolveScheme "synthAuth.make" "http://bob:hunter2@proxy.corp:3128";
+    expectedError.msg = "^libnet\\.synthAuth\\.make: unknown scheme \\(expected http or https\\)$";
+  };
   testAuthorityFormToEndpointIpAndSingleParseDns = {
     expr = [
       (authDefault.public.toEndpoint (mkAuthVal {

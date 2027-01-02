@@ -94,7 +94,12 @@ let
         if schemes ? ${canonicalScheme} then
           canonicalScheme
         else
-          errors.fail caller "unknown scheme \"${schemeText}\" (${resolvedHint})";
+          errors.fail caller "unknown scheme${
+            parsing.quoteUnlessAt {
+              separator = " ";
+              value = schemeText;
+            }
+          } (${resolvedHint})";
 
       parsingSuite = tryParseDetail: parsing.suite typeName tryParseDetail;
 

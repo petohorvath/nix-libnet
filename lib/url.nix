@@ -129,14 +129,40 @@ let
   isQuery = text: text == "" || parsing.isRepetitionOf "${pchar}|[/?]" text;
 
   # The detail for the first component outside its grammar, or null.
+  # Omits the quoted value when the failing component or any later one
+  # contains `@`, in case a raw `/`, `?` or `#` in userinfo ended the
+  # authority early.
   componentError =
     pathValue: queryValue: fragmentValue:
+    let
+      fragmentTail = if fragmentValue == null then "" else fragmentValue;
+      queryTail = (if queryValue == null then "" else queryValue) + fragmentTail;
+      pathTail = pathValue + queryTail;
+    in
     if !(isPath pathValue) then
-      "invalid path \"${pathValue}\""
+      "invalid path${
+        parsing.quoteUnlessAt {
+          guarded = pathTail;
+          separator = " ";
+          value = pathValue;
+        }
+      }"
     else if queryValue != null && !(isQuery queryValue) then
-      "invalid query \"${queryValue}\""
+      "invalid query${
+        parsing.quoteUnlessAt {
+          guarded = queryTail;
+          separator = " ";
+          value = queryValue;
+        }
+      }"
     else if fragmentValue != null && !(isQuery fragmentValue) then
-      "invalid fragment \"${fragmentValue}\""
+      "invalid fragment${
+        parsing.quoteUnlessAt {
+          guarded = fragmentTail;
+          separator = " ";
+          value = fragmentValue;
+        }
+      }"
     else
       null;
 
@@ -152,7 +178,7 @@ let
     Returns a tryResult holding a url value, with the percent-encoding
     hex digits of its userinfo, path, query and fragment uppercase, or
     the detail of the failure, which keeps the detail of an authority
-    failure.
+    failure unless text after the authority contains `@`.
   */
   tryParseDetail =
     input:
@@ -186,7 +212,10 @@ let
             "/" + builtins.concatStringsSep "/" (builtins.tail slashParts)
           else
             "";
-        authorityResult = authority.tryParseDetail authorityText;
+        afterAuthority = parsing.stripPrefix authorityText rest;
+        authorityResult = parsing.redactAuthorityError afterAuthority (
+          authority.tryParseDetail authorityText
+        );
         componentDetail = componentError pathValue queryValue fragmentValue;
       in
       if !authorityResult.success then

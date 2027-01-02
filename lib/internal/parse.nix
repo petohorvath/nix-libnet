@@ -179,6 +179,31 @@ let
 
   countOccurrences = delimiter: input: builtins.length (splitOn delimiter input) - 1;
 
+  # Whether `text` contains `@`, which may mark userinfo carrying
+  # credentials in a URL or authority.
+  hasAt = text: countOccurrences "@" text > 0;
+
+  /*
+    Format `value` as `"${separator}\"${value}\""` when `guarded`
+    (defaulting to `value`) holds no `@`, or `""` otherwise. Keeps error
+    details quoting inputs without `@` unchanged while preventing
+    credentials in userinfo from reaching error messages.
+  */
+  quoteUnlessAt =
+    {
+      guarded ? value,
+      separator,
+      value,
+    }:
+    if hasAt guarded then "" else "${separator}\"${value}\"";
+
+  # Hide a failed authority detail when text after the authority holds `@`.
+  # A raw `/`, `?` or `#` inside a password terminates the authority early,
+  # so the host or port error may quote part of that password.
+  redactAuthorityError =
+    after: result:
+    if !result.success && hasAt after then types.tryErr "malformed authority" else result;
+
   # ASCII-only lowercase for case-insensitive schemes and names, which
   # are ASCII by validation. Hand-rolled to keep the core dependency-free
   # of nixpkgs.lib.
@@ -342,9 +367,20 @@ let
       canonicalScheme = canonicalize split.scheme;
     in
     if split == null then
-      types.tryErr "missing '<scheme>://': \"${input}\""
+      types.tryErr "missing '<scheme>://'${
+        quoteUnlessAt {
+          separator = ": ";
+          value = input;
+        }
+      }"
     else if !(schemes ? ${canonicalScheme}) then
-      types.tryErr "unknown scheme \"${split.scheme}\" (${hint})"
+      types.tryErr "unknown scheme${
+        quoteUnlessAt {
+          guarded = input;
+          separator = " ";
+          value = split.scheme;
+        }
+      } (${hint})"
     else
       types.tryOk {
         scheme = canonicalScheme;
@@ -560,6 +596,8 @@ in
     isDottedDigits
     isRepetitionOf
     octet
+    quoteUnlessAt
+    redactAuthorityError
     splitHostPort
     splitKnownScheme
     splitOn

@@ -94,14 +94,24 @@ let
         # ends at the first of them.
         authorityText = builtins.head (builtins.split "[/?#]" rest);
         after = parsing.stripPrefix authorityText rest;
-        authorityResult = authority.tryParseDetail authorityText;
+        authorityResult = parsing.redactAuthorityError after (authority.tryParseDetail authorityText);
       in
       if !authorityResult.success then
         authorityResult
       else if after != "" && after != "/" then
-        types.tryErr "nothing may follow the authority: \"${input}\""
+        types.tryErr "nothing may follow the authority${
+          parsing.quoteUnlessAt {
+            separator = ": ";
+            value = input;
+          }
+        }"
       else if authority.port authorityResult.value == null then
-        types.tryErr "a proxy URL requires an explicit port: \"${input}\""
+        types.tryErr "a proxy URL requires an explicit port${
+          parsing.quoteUnlessAt {
+            separator = ": ";
+            value = input;
+          }
+        }"
       else
         types.tryOk (mk canonicalScheme authorityResult.value);
 
