@@ -1003,6 +1003,91 @@ in
     expr = cidr.summarize [ ];
     expected = [ ];
   };
+  # Small disjoint counts in descending input order verify sorting and
+  # stack-to-list unwinding across singleton and multi-block results.
+  testSummarizeDisjointCounts = {
+    expr = builtins.genList (
+      i:
+      let
+        count = i + 1;
+        base = ipv4.toInt (ipv4.parse "10.0.0.0");
+        input = builtins.genList (j: cidr.fromAddress (ipv4.fromInt (base + 2 * (count - 1 - j)))) count;
+      in
+      map cidr.toString (cidr.summarize input)
+    ) 9;
+    expected =
+      let
+        blocks = [
+          "10.0.0.0/32"
+          "10.0.0.2/32"
+          "10.0.0.4/32"
+          "10.0.0.6/32"
+          "10.0.0.8/32"
+          "10.0.0.10/32"
+          "10.0.0.12/32"
+          "10.0.0.14/32"
+          "10.0.0.16/32"
+        ];
+      in
+      builtins.genList (i: builtins.genList (j: builtins.elemAt blocks j) (i + 1)) 9;
+  };
+  # 20,000 consecutive /32s starting at an odd address leave 10.0.0.1/32
+  # at the bottom of the stack across ~19,980 sibling merges.
+  testSummarizeConsecutive20000 = {
+    expr =
+      let
+        base = ipv4.toInt (ipv4.parse "10.0.0.1");
+        blocks = builtins.genList (i: cidr.fromAddress (ipv4.fromInt (base + i))) 20000;
+      in
+      map cidr.toString (cidr.summarize blocks);
+    expected = [
+      "10.0.0.1/32"
+      "10.0.0.2/31"
+      "10.0.0.4/30"
+      "10.0.0.8/29"
+      "10.0.0.16/28"
+      "10.0.0.32/27"
+      "10.0.0.64/26"
+      "10.0.0.128/25"
+      "10.0.1.0/24"
+      "10.0.2.0/23"
+      "10.0.4.0/22"
+      "10.0.8.0/21"
+      "10.0.16.0/20"
+      "10.0.32.0/19"
+      "10.0.64.0/21"
+      "10.0.72.0/22"
+      "10.0.76.0/23"
+      "10.0.78.0/27"
+      "10.0.78.32/32"
+    ];
+  };
+  # 10,000 scattered sibling pairs (4i and 4i+1 as /32, 20,000 blocks)
+  # merge to 10,000 disjoint /31s without overflowing or copying quadratically.
+  testSummarizeScatteredSiblingPairs20000 = {
+    expr =
+      let
+        base = ipv4.toInt (ipv4.parse "10.0.0.0");
+        blocks = builtins.concatMap (i: [
+          (cidr.fromAddress (ipv4.fromInt (base + 4 * i)))
+          (cidr.fromAddress (ipv4.fromInt (base + 4 * i + 1)))
+        ]) (builtins.genList (i: i) 10000);
+        summarized = cidr.summarize blocks;
+        expectedBlocks = builtins.genList (i: cidr.make (ipv4.fromInt (base + 4 * i)) 31) 10000;
+      in
+      {
+        count = builtins.length summarized;
+        first = cidr.toString (builtins.elemAt summarized 0);
+        last = cidr.toString (builtins.elemAt summarized 9999);
+        matchesExpected = summarized == expectedBlocks;
+      };
+    expected = {
+      count = 10000;
+      first = "10.0.0.0/31";
+      last = "10.0.156.60/31";
+      matchesExpected = true;
+    };
+  };
 
   testExcludeV4Half = {
     expr = map cidr.toString (cidr.exclude (parse "10.0.0.0/25") (parse "10.0.0.0/24"));

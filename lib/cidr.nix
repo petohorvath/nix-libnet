@@ -694,31 +694,71 @@ let
   # Sorts by (family, network address, prefix).
   sortCidrs = cidrs: builtins.sort (a: b: order a b < 0) cidrs;
 
-  # Coalesces same-family CIDRs into a minimal set: sort, then keep a stack
-  # whose top absorbs duplicates and covered blocks and merges siblings.
+  # Push `block` onto a linked stack `{ top; rest; count; }`, forcing `count`
+  # so long stacks do not accumulate nested `+ 1` thunks.
+  pushBlock =
+    stack: block:
+    let
+      count = if stack == null then 1 else stack.count + 1;
+    in
+    builtins.seq count {
+      top = block;
+      rest = stack;
+      inherit count;
+    };
+
+  /*
+    Convert a linked stack `{ top; rest; count; }` (highest block on top) into
+    an ascending list without recursing per element or copying quadratically.
+    Sorting by `key` (the 1-based stack depth) keeps the order independent of
+    `genericClosure`'s traversal order.
+  */
+  stackToList =
+    stack:
+    if stack == null then
+      [ ]
+    else
+      let
+        nodes = builtins.genericClosure {
+          startSet = [
+            {
+              key = stack.count;
+              node = stack;
+            }
+          ];
+          operator =
+            { node, ... }:
+            if node.rest == null then
+              [ ]
+            else
+              [
+                {
+                  key = node.rest.count;
+                  node = node.rest;
+                }
+              ];
+        };
+      in
+      map (item: item.node.top) (builtins.sort (a: b: a.key < b.key) nodes);
+
+  # Coalesces same-family CIDRs into a minimal set: sort, then keep a linked
+  # stack whose top absorbs duplicates and covered blocks and merges siblings.
   coalesceOne =
     cidrs:
     let
       sorted = sortCidrs cidrs;
       step =
-        acc: current:
-        if acc == [ ] then
-          [ current ]
+        stack: current:
+        if stack == null then
+          pushBlock null current
+        else if eq stack.top current || supernetOf stack.top current then
+          stack
+        else if areSiblings stack.top current then
+          step stack.rest (mergeParent stack.top)
         else
-          let
-            top = builtins.elemAt acc (builtins.length acc - 1);
-            rest = builtins.genList (i: builtins.elemAt acc i) (builtins.length acc - 1);
-          in
-          if eq top current then
-            acc
-          else if supernetOf top current then
-            acc
-          else if areSiblings top current then
-            step rest (mergeParent top)
-          else
-            acc ++ [ current ];
+          pushBlock stack current;
     in
-    builtins.foldl' step [ ] sorted;
+    stackToList (builtins.foldl' step null sorted);
 
   /*
     Coalesce CIDR blocks into the minimal equivalent set, like Python's
