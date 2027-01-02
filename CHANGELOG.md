@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ipBindpoint.isWildcard` returns `true` for the IPv4-mapped form of `0.0.0.0`, such as `[::ffff:0.0.0.0]:80` and `[::ffff:0:0]:80`, which binds every IPv4 interface on a dual-stack IPv6 socket. `ipv6.isUnspecified`, `ip.isUnspecified`, parsing, equality and canonical text are unchanged.
 - `regName` (and `urlHost`, `authority`, `url` and `proxyUrl`, which build on it) now percent-decodes escapes once before checking whether a host reads as an IPv4 address, so percent-encoded IPv4 spellings such as `127.0.0.%31`, `127%2E1`, `0%787f` and `127.1%2E` are rejected instead of parsed as registered names ([ADR 0021](docs/adr/0021-no-numeric-dns-names.md)). Stored and printed text is still never percent-decoded ([ADR 0011](docs/adr/0011-bounded-url-forms.md)).
 - `unixSocket` rejects ASCII control characters (`0x00`–`0x1f`, `0x7f`) in both pathname and abstract sockets, so `endpoint`, `bindpoint`, `socketUrl`, `bindUrl` and the matching module types reject them as well. Spaces and non-ASCII bytes stay valid and still need quoting by consumers.
+- `cidr.summarize` handles long lists of CIDR blocks without overflowing the evaluator stack or copying quadratically. Previously, merging siblings rebuilt the stack lazily with `genList` and pushing copied it with `++`, so tens of thousands of consecutive addresses overflowed Nix's call depth and long lists of scattered sibling pairs grew quadratically in time and memory.
 
 ## [0.4.1] - 2026-12-31
 
