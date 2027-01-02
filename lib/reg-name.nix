@@ -7,10 +7,10 @@
   `a%20b` are valid where `libnet.dnsName` rejects them. Text whose
   rightmost label is numeric, all digits or `0x` followed by hex
   digits, is not a registered name (ADR 0021): RFC 3986 §3.2.2 reads
-  only a dotted quad as an IP literal, but curl and browsers read
-  `127.1` and `0x7f.0.0.1` as IPv4 addresses too, and percent-decode
-  escapes and ignore one trailing dot when they do. A member of the
-  `libnet.urlHost` union.
+  only a dotted quad as an IP literal, but curl and browsers
+  percent-decode escapes and read `127.1`, `0x7f.0.0.1` and
+  `127.0.0.%31` as IPv4 addresses too, and browsers ignore one trailing
+  dot when they do. A member of the `libnet.urlHost` union.
 
   Registered names are case-insensitive, like DNS names, so `parse`
   folds them to the RFC 3986 §6.2.2.1 canonical form (ADR 0020): letters
@@ -37,8 +37,9 @@ let
   # The stored text of a regName argument of `function`.
   valueOf = function: regName: (errors.expectKind "regName.${function}" "regName" regName).value;
 
-  # Percent-encodings, as `fold` spells them, of the characters that an
-  # IPv4 literal can use: `.`, `0`–`9`, `a`–`f`/`A`–`F`, and `x`/`X`.
+  # Percent-encodings, as `fold` spells them, of the ASCII characters
+  # that an IPv4 literal can use: `.`, `0`–`9`, `A`–`F`, `a`–`f`, `X`,
+  # and `x`.
   ipv4Escapes = {
     "%2E" = ".";
     "%30" = "0";
@@ -51,13 +52,13 @@ let
     "%37" = "7";
     "%38" = "8";
     "%39" = "9";
-    "%41" = "a";
-    "%42" = "b";
-    "%43" = "c";
-    "%44" = "d";
-    "%45" = "e";
-    "%46" = "f";
-    "%58" = "x";
+    "%41" = "A";
+    "%42" = "B";
+    "%43" = "C";
+    "%44" = "D";
+    "%45" = "E";
+    "%46" = "F";
+    "%58" = "X";
     "%61" = "a";
     "%62" = "b";
     "%63" = "c";
@@ -74,8 +75,8 @@ let
   );
 
   # Whether a client reads a folded registered name as an IPv4 address,
-  # percent-decoding once and ignoring one trailing dot as curl and
-  # browsers do.
+  # percent-decoding once as curl and browsers do and ignoring one
+  # trailing dot as browsers do.
   readsAsIpv4 =
     folded:
     let
