@@ -11,6 +11,39 @@ let
   # 108-char abstract name (max): "@" + 107 chars, and one over
   abstractMax = "@" + builtins.concatStringsSep "" (builtins.genList (_: "a") 107);
   abstractOver = "@" + builtins.concatStringsSep "" (builtins.genList (_: "a") 108);
+
+  hexDigit = builtins.elemAt [
+    "0"
+    "1"
+    "2"
+    "3"
+    "4"
+    "5"
+    "6"
+    "7"
+    "8"
+    "9"
+    "a"
+    "b"
+    "c"
+    "d"
+    "e"
+    "f"
+  ];
+  # Decode a single ASCII byte (1..127) via JSON so non-printable controls
+  # such as SOH, VT, ESC, and DEL can be expressed in pure Nix.
+  asciiByte =
+    n:
+    let
+      hi = n / 16;
+      lo = n - hi * 16;
+    in
+    builtins.fromJSON "\"\\u00${hexDigit hi}${hexDigit lo}\"";
+
+  del = asciiByte 127;
+  # All representable ASCII control characters: 0x01-0x1f and 0x7f (DEL).
+  # Nix strings cannot contain NUL (0x00).
+  asciiControls = builtins.genList (i: asciiByte (i + 1)) 31 ++ [ del ];
 in
 {
   # ===== Parse: pathname =====
@@ -43,6 +76,21 @@ in
     expr = (parse "/a").value;
     expected = "/a";
   };
+  # Spaces, printable boundary bytes (0x20, 0x7e), and non-ASCII UTF-8
+  # bytes (including sequences with 0x80-0x9f continuation bytes, such
+  # as €) remain valid; consumers quote them where needed.
+  testParsePathnameWithSpace = {
+    expr = (parse "/run/my app/foo.sock").value;
+    expected = "/run/my app/foo.sock";
+  };
+  testParsePathnameWithTilde = {
+    expr = (parse "/run/a~b").value;
+    expected = "/run/a~b";
+  };
+  testParsePathnameNonAscii = {
+    expr = (parse "/run/café-€-à.sock").value;
+    expected = "/run/café-€-à.sock";
+  };
 
   # ===== Parse: abstract =====
   testParseAbstract = {
@@ -60,6 +108,18 @@ in
   testParseAbstractTagged = {
     expr = (parse "@my-service")._type;
     expected = "unixSocket";
+  };
+  testParseAbstractWithSpace = {
+    expr = (parse "@my service").value;
+    expected = "@my service";
+  };
+  testParseAbstractWithTilde = {
+    expr = (parse "@a~b").value;
+    expected = "@a~b";
+  };
+  testParseAbstractNonAscii = {
+    expr = (parse "@café-€-à").value;
+    expected = "@café-€-à";
   };
 
   # ===== Reject =====
@@ -94,6 +154,48 @@ in
   testRejectAbstractTooLong = {
     expr = parse abstractOver;
     expectedError.msg = "^libnet\\.unixSocket\\.parse: invalid socket \"@a{108}\" \\(expected ";
+  };
+  testRejectPathnameNewline = {
+    expr = parse "/run/a\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.unixSocket\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectAbstractNewline = {
+    expr = parse "@foo\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.unixSocket\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectPathnameCarriageReturn = {
+    expr = unixSocket.isValid "/run/a\rb";
+    expected = false;
+  };
+  testRejectPathnameTab = {
+    expr = unixSocket.isValid "/run/a\tb";
+    expected = false;
+  };
+  testRejectPathnameDel = {
+    expr = unixSocket.isValid "/run/a${del}b";
+    expected = false;
+  };
+  testRejectAllAsciiControlsInPathname = {
+    expr = builtins.all (ch: !(unixSocket.isValid "/run/a${ch}b")) asciiControls;
+    expected = true;
+  };
+  testRejectAllAsciiControlsInAbstract = {
+    expr = builtins.all (ch: !(unixSocket.isValid "@a${ch}b")) asciiControls;
+    expected = true;
+  };
+  testRejectControlOnlyAfterPrefix = {
+    expr = map unixSocket.isValid [
+      "/\n"
+      "@\n"
+      "/${del}"
+      "@${del}"
+    ];
+    expected = [
+      false
+      false
+      false
+      false
+    ];
   };
   testRejectNotString = {
     expr = unixSocket.parse 42;

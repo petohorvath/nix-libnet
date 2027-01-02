@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `unixSocket` rejects ASCII control characters (`0x00`–`0x1f`, `0x7f`) in both pathname and abstract sockets, so `endpoint`, `bindpoint`, `socketUrl`, `bindUrl` and the matching module types reject them as well. Spaces and non-ASCII bytes stay valid and still need quoting by consumers.
+
 ## [0.4.1] - 2026-12-31
 
 ### Changed
