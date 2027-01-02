@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** `ipv6.isBogon` (and `ip.isBogon`, `interfaceAddress.isBogon`, `ipEndpoint.isBogon` and `ipBindpoint.isBogon`) returns `true` for the entire IPv4-mapped block `::ffff:0:0/96`, matching IANA's "Globally Reachable: False" classification, and `registry.bogons.ipv6` lists `::ffff:0.0.0.0/96` ([ADR 0014](docs/adr/0014-address-classification.md)). Mapped public addresses such as `::ffff:8.8.8.8` are bogons too; unmap with `ipv6.toIpv4` to classify the embedded IPv4 address. `isGlobal` and `isIpv4Mapped` are unchanged.
+
 ## [0.4.1] - 2026-12-31
 
 ### Changed

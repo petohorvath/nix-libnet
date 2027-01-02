@@ -45,7 +45,7 @@ An address in a special-purpose block that IANA marks as not globally reachable,
 _Avoid_: martian, reserved address
 
 **Global address**:
-An address in no bogon block. For IPv6 this also excludes the IPv4 transition forms.
+An address in no bogon block. For IPv6 this also excludes the IPv4-compatible, 6to4 and Teredo transition forms.
 _Avoid_: public address
 
 ## Networks

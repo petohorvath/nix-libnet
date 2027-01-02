@@ -500,9 +500,10 @@ let
   /*
     Check whether an address is a bogon, not globally reachable: unspecified,
     loopback, link-local, unique local, multicast, documentation,
-    local-use NAT64, discard, dummy, IETF protocol assignment,
-    benchmarking, ORCHID, SRv6 SID, or site-local. Transition forms are
-    not bogons.
+    IPv4-mapped, local-use NAT64, discard, dummy, IETF protocol assignment,
+    benchmarking, ORCHID, SRv6 SID, or site-local. Unmap an IPv4-mapped
+    address with `ipv6.toIpv4` to classify the embedded IPv4 address.
+    IPv4-compatible, 6to4, and Teredo transition forms are not bogons.
 
     `ip`: IPv6 value.
 
@@ -519,6 +520,7 @@ let
     || isUniqueLocal ip
     || isMulticast ip
     || isDocumentation ip
+    || isIpv4Mapped ip
     || isLocalNat64 ip
     || isDiscard ip
     || isDummy ip
@@ -530,10 +532,11 @@ let
 
   /*
     Check whether an address is native global unicast. Stricter than
-    `!isBogon`: it also excludes the IPv4-mapped, IPv4-compatible, 6to4,
-    and Teredo forms, which are routable but not native IPv6.
-    `ipv4.isGlobal` has no such forms, so this asymmetry is intentional
-    (see docs/adr/0014).
+    `!isBogon`: it also excludes the IPv4-compatible, 6to4, and Teredo
+    transition forms, which are not bogons but not native global unicast.
+    IPv4-mapped addresses are already bogons; unmap them with `ipv6.toIpv4`
+    to classify the embedded IPv4 address. `ipv4.isGlobal` has no
+    transition forms, so this asymmetry is intentional (see docs/adr/0014).
 
     `ip`: IPv6 value.
 
@@ -544,7 +547,7 @@ let
     let
       ip = ipv6Argument "isGlobal" argument;
     in
-    !(isBogon ip || isIpv4Mapped ip || isIpv4Compatible ip || is6to4 ip || isTeredo ip);
+    !(isBogon ip || isIpv4Compatible ip || is6to4 ip || isTeredo ip);
 
   # ===== Formatting =====
 

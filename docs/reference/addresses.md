@@ -6,7 +6,7 @@ Every function on this page except `is`, `ip.isIpv4`, `ip.isIpv6`, `eq`, `isVali
 
 `fromBytes`, `fromWords` and `fromGroups` throw for a non-list, a list of the wrong length, and an element that is not an integer in range, such as `libnet.ipv4.fromBytes: byte out of range [0, 255]: 256`.
 
-`isBogon` and `isGlobal` follow the "Globally Reachable" column of IANA's IPv4 and IPv6 special-purpose address registries as of 2025-10-09 ([ADR 0014](../adr/0014-address-classification.md)). A block marked not reachable is a bogon with a named predicate, and a reachable allocation inside it is carved out and stays global. Multicast and the deprecated blocks are bogons too. The IPv6 transition forms are neither bogons nor global.
+`isBogon` and `isGlobal` follow the "Globally Reachable" column of IANA's IPv4 and IPv6 special-purpose address registries as of 2025-10-09 ([ADR 0014](../adr/0014-address-classification.md)). A block marked not reachable is a bogon with a named predicate, and a reachable allocation inside it is carved out and stays global. Multicast and the deprecated blocks are bogons too. IPv4-mapped addresses (`::ffff:0:0/96`) are marked not reachable, so the whole block is a bogon regardless of the embedded IPv4 address; unmap with `ipv6.toIpv4` to classify the embedded address. The IPv6 transition forms (IPv4-compatible, 6to4 and Teredo) are neither bogons nor global.
 
 ## `libnet.ipv4`
 
@@ -84,8 +84,8 @@ Predicates, each `Ipv6 → Bool`:
 | `isIpv4Compatible`     | `::0.0.0.0/96` (deprecated)                                                                                                                                                              |
 | `is6to4`               | `2002::/16`                                                                                                                                                                              |
 | `isTeredo`             | `2001::/32` (RFC 4380)                                                                                                                                                                   |
-| `isBogon`              | Any predicate from `isLoopback` through `isSiteLocal`                                                                                                                                    |
-| `isGlobal`             | Neither a bogon nor one of the four transition forms `isIpv4Mapped` through `isTeredo`                                                                                                   |
+| `isBogon`              | Any predicate from `isLoopback` through `isIpv4Mapped`; unmap with `toIpv4` to classify the embedded IPv4 address                                                                        |
+| `isGlobal`             | Neither a bogon nor one of the three transition forms `isIpv4Compatible` through `isTeredo`                                                                                              |
 
 ## `libnet.ip`
 
