@@ -144,7 +144,7 @@ _Avoid_: listen address, listener
 An optional address and a port range, such as `:8080` or `[::1]:5000-6000`.
 
 **Wildcard address**:
-An IP bindpoint address meaning "every local interface": absent, `*`, `any`, `0.0.0.0` or `[::]`.
+An IP bindpoint address meaning "every local interface": absent, `*`, `any`, `0.0.0.0`, `[::]` or `[::ffff:0.0.0.0]`.
 _Avoid_: any address, unspecified (which names the address `0.0.0.0` / `::` itself)
 
 ## URL forms
