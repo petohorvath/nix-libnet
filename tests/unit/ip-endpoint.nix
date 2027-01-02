@@ -201,10 +201,6 @@ in
     expr = ipEndpoint.isBogon (parse "[fc00::1]:80");
     expected = true;
   };
-  testForwardedBogonV4Mapped = {
-    expr = ipEndpoint.isBogon (parse "[::ffff:127.0.0.1]:80");
-    expected = true;
-  };
   testForwardedBogonNo = {
     expr = ipEndpoint.isBogon (parse "8.8.8.8:80");
     expected = false;

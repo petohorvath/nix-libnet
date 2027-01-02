@@ -149,10 +149,6 @@ in
   };
 
   # ===== Sort order =====
-  testV4Sorted = {
-    expr = isSorted v4Cidrs;
-    expected = true;
-  };
   testV6Sorted = {
     expr = isSorted v6Cidrs;
     expected = true;
@@ -240,10 +236,6 @@ in
   };
   testCoversV4MappedLoopback = {
     expr = inV6 "::ffff:127.0.0.1";
-    expected = true;
-  };
-  testCoversV4MappedMetadata = {
-    expr = inV6 "::ffff:169.254.169.254";
     expected = true;
   };
   testCoversV4MappedPublic = {

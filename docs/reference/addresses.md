@@ -84,7 +84,7 @@ Predicates, each `Ipv6 → Bool`:
 | `isIpv4Compatible`     | `::0.0.0.0/96` (deprecated)                                                                                                                                                              |
 | `is6to4`               | `2002::/16`                                                                                                                                                                              |
 | `isTeredo`             | `2001::/32` (RFC 4380)                                                                                                                                                                   |
-| `isBogon`              | Any predicate from `isLoopback` through `isIpv4Mapped`; unmap with `toIpv4` to classify the embedded IPv4 address                                                                        |
+| `isBogon`              | Any predicate from `isLoopback` through `isIpv4Mapped`                                                                                                                                   |
 | `isGlobal`             | Neither a bogon nor one of the three transition forms `isIpv4Compatible` through `isTeredo`                                                                                              |
 
 ## `libnet.ip`

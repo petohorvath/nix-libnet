@@ -534,8 +534,7 @@ let
     Check whether an address is native global unicast. Stricter than
     `!isBogon`: it also excludes the IPv4-compatible, 6to4, and Teredo
     transition forms, which are not bogons but not native global unicast.
-    IPv4-mapped addresses are already bogons; unmap them with `ipv6.toIpv4`
-    to classify the embedded IPv4 address. `ipv4.isGlobal` has no
+    IPv4-mapped addresses are already bogons. `ipv4.isGlobal` has no
     transition forms, so this asymmetry is intentional (see docs/adr/0014).
 
     `ip`: IPv6 value.
