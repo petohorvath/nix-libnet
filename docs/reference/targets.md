@@ -28,7 +28,7 @@ Suites: parsing, comparison (hostnames before domains, then by name, then by por
 
 ## `libnet.unixSocket`
 
-Value: `{ _type = "unixSocket"; value = String; }`: a pathname starting with `/` of at most 107 bytes, or an abstract name starting with `@` of at most 108 bytes (Linux `sun_path`), with at least one character after the `/` or `@`. Text is the path verbatim; read it with `toString`.
+Value: `{ _type = "unixSocket"; value = String; }`: a pathname starting with `/` of at most 107 bytes, or an abstract name starting with `@` of at most 108 bytes (Linux `sun_path`), with at least one character after the `/` or `@` and no ASCII control characters (`0x00`–`0x1f`, `0x7f`). Spaces and non-ASCII bytes are accepted; consumers writing the text into a shell or configuration format still need to quote or escape it as that format requires. Text is the path verbatim; read it with `toString`.
 
 Suites: parsing, comparison (byte-wise, case-sensitive).
 

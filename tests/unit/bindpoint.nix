@@ -49,6 +49,14 @@ in
     expr = parse "/";
     expectedError.msg = "^libnet\\.bindpoint\\.parse: invalid socket \"/\" ";
   };
+  testRejectUnixControlCharPathname = {
+    expr = parse "/run/a\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.bindpoint\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectUnixControlCharAbstract = {
+    expr = bindpoint.isValid "@foo\rbar";
+    expected = false;
+  };
   testRejectNameNamesUnion = {
     expr = parse "x";
     expectedError.msg = "^libnet\\.bindpoint\\.parse: missing ':port' in \"x\"$";

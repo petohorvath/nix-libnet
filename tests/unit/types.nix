@@ -552,6 +552,16 @@ else
       expr = types.endpoint.check "/run/foo.sock";
       expected = true;
     };
+    testEndpointUnixControlCharRejected = {
+      expr = map types.endpoint.check [
+        "/run/a\nExecStartPre=/tmp/x"
+        "@foo\tbar"
+      ];
+      expected = [
+        false
+        false
+      ];
+    };
     testEndpointBad = {
       expr = types.endpoint.check "host_name:1";
       expected = false;
@@ -606,6 +616,36 @@ else
       expr = types.unixSocket.mk "foo.sock";
       expectedError.msg = "^libnet\\.types\\.unixSocket\\.mk: invalid socket \"foo\\.sock\"";
     };
+    testUnixSocketControlCharsRejected = {
+      expr = map types.unixSocket.check [
+        "/run/a\nExecStartPre=/tmp/x"
+        "/run/a\rb"
+        "/run/a\tb"
+        "@foo\nbar"
+      ];
+      expected = [
+        false
+        false
+        false
+        false
+      ];
+    };
+    testUnixSocketMkControlCharRejected = {
+      expr = types.unixSocket.mk "/run/a\nExecStartPre=/tmp/x";
+      expectedError.msg = "^libnet\\.types\\.unixSocket\\.mk: socket contains an ASCII control character: ";
+    };
+    testUnixSocketSpaceAndNonAsciiOk = {
+      expr = map types.unixSocket.check [
+        "/run/my app.sock"
+        "@my service"
+        "/run/café-€.sock"
+      ];
+      expected = [
+        true
+        true
+        true
+      ];
+    };
     # One character must follow the leading `/` or `@`.
     testUnixSocketMinimum = {
       expr = map types.unixSocket.check [
@@ -643,6 +683,16 @@ else
     testSocketUrlUnix = {
       expr = types.socketUrl.check "unix:///run/foo.sock";
       expected = true;
+    };
+    testSocketUrlUnixControlCharRejected = {
+      expr = map types.socketUrl.check [
+        "unix:///run/a\nExecStartPre=/tmp/x"
+        "unix://@foo\tbar"
+      ];
+      expected = [
+        false
+        false
+      ];
     };
     testSocketUrlUppercaseScheme = {
       expr = types.socketUrl.check "TCP://1.2.3.4:80";
@@ -693,6 +743,16 @@ else
     testBindUrlUnix = {
       expr = types.bindUrl.check "unix:///run/foo.sock";
       expected = true;
+    };
+    testBindUrlUnixControlCharRejected = {
+      expr = map types.bindUrl.check [
+        "unix:///run/a\nExecStartPre=/tmp/x"
+        "unix://@foo\rbar"
+      ];
+      expected = [
+        false
+        false
+      ];
     };
     testBindUrlUppercaseScheme = {
       expr = types.bindUrl.check "TCP://:80";
@@ -1057,6 +1117,16 @@ else
     testBindpointUnixAbstract = {
       expr = types.bindpoint.check "@foo";
       expected = true;
+    };
+    testBindpointUnixControlCharRejected = {
+      expr = map types.bindpoint.check [
+        "/run/a\nExecStartPre=/tmp/x"
+        "@foo\rbar"
+      ];
+      expected = [
+        false
+        false
+      ];
     };
     testBindpointBad = {
       expr = types.bindpoint.check "host_name:1";

@@ -98,6 +98,14 @@ in
       != null;
     expected = true;
   };
+  testRejectUnixControlCharPathname = {
+    expr = parse "/run/a\nExecStartPre=/tmp/x";
+    expectedError.msg = "^libnet\\.endpoint\\.parse: socket contains an ASCII control character: ";
+  };
+  testRejectUnixControlCharAbstract = {
+    expr = endpoint.isValid "@foo\tbar";
+    expected = false;
+  };
 
   testTryParseOkIp = {
     expr = (endpoint.tryParse "192.0.2.1:80").success;
